@@ -1,0 +1,83 @@
+div.feed
+  div.feed__entry
+    div.feed-card
+      div.feed-share
+        div.feed-meta.feed-meta--wrap
+          a.feed-avatar-link
+            span.feed-avatar | A
+            span.feed-author | anna~
+          span.feed-info | shared the file:
+          a.feed-link
+            span.feed-link__name | Trip~.bin
+        div.feed-preview
+          a.feed-preview__icon
+            svg.card__icon.icon
+              use
+        div.feed-actions
+          button.feed-action.pg-btn.pg-btn--quiet | Comment
+            svg.inline-svg
+              path
+  div.feed__entry
+    div.feed-card
+      div.feed-share
+        div.feed-meta.feed-meta--wrap
+          a.feed-avatar-link
+            span.feed-avatar | A
+            span.feed-author | anna~
+          span.feed-info | shared the folder:
+          a.feed-link
+            span.feed-link__name | Trip~
+        div.feed-preview
+          a.feed-preview__icon
+            svg.card__icon.icon
+              use
+  div.feed__entry
+    div.feed-card
+      div.feed-thread
+        div.feed-post
+          div.feed-meta
+            a.feed-avatar-link
+              span.feed-avatar | A
+            span.feed-meta__text
+              button.feed-author | anna~
+              span.feed-meta__dot | ·
+              button.feed-time
+                time | Nov ##, ####
+              span.feed-status
+          div.post-content | Two pictures from anna~
+          div.feed-media.feed-media--#.feed-media--grid
+            div.feed-media__item
+              img
+            div.feed-media__item
+              img
+          div.feed-actions
+            button.feed-action.pg-btn.pg-btn--quiet | Reply
+              svg.inline-svg
+                path
+            button.feed-action.pg-btn.pg-btn--quiet | Share
+              svg.inline-svg
+                path
+            span.feed-count | # comment
+        div.feed-post.feed-post--reply
+          div.feed-meta
+            a.feed-avatar-link
+              span.feed-avatar | M
+            span.feed-meta__text
+              button.feed-author | maria~
+              span.feed-meta__dot | ·
+              button.feed-time
+                time | Nov ##, ####
+              span.feed-status
+            button.feed-post__more
+              svg
+                circle
+                circle
+                circle
+          div.post-content | And one of mine #####
+          div.feed-media.feed-media--#.feed-media--grid
+            div.feed-media__item
+              img
+          div.feed-actions
+            button.feed-action.pg-btn.pg-btn--quiet | Reply
+              svg.inline-svg
+                path
