@@ -611,6 +611,7 @@ module.exports = {
     "NEWSFEED.POST.SHARE.WITH.FRIENDS":"Friends",
     "NEWSFEED.POST.SHARE.WITH.FOLLOWERS":"Followers (Includes Friends)",
     "NEWSFEED.ERROR.MEDIA.DELETE":"error deleting media file!",
+    "NEWSFEED.MEDIA.MORE":"+$COUNT",
     "NEWSFEED.ERROR.POST.DELETE":"error deleting post",
     "NEWSFEED.ERROR.POST.LOAD":"error loading post",
     "NEWSFEED.ERROR.CHAT.JOIN":"Unable to join Chat.",

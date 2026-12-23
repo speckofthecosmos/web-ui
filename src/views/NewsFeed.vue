@@ -57,6 +57,7 @@
                     v-on:hide-gallery="showEmbeddedGallery = false"
                     :files="filesToViewInGallery"
                     :alts="altsToViewInGallery"
+                    :initialFileName="galleryStartName"
                     :hideGalleryTitle="true"
                     :context="context">
                 </Gallery>
@@ -191,6 +192,7 @@ module.exports = {
             showEmbeddedGallery: false,
             filesToViewInGallery: [],
             altsToViewInGallery: [],
+            galleryStartName: null,
             showEditMenu: false,
             showFriendMenu: false,
             showAppMenu: false,
@@ -1121,24 +1123,17 @@ module.exports = {
             this.availableApps = [];
             this.openFileOrDir(appName, path, {filename:file.isDirectory() ? "" : file.getName()})
         },
+        // the post's media in its order, opened at the one tapped
         viewMediaList: function (mediaList, mediaIndex) {
-            let files = [];
-            let alts = [];
-            for(var i = mediaIndex; i < mediaList.length; i++) {
-                files.push(mediaList[i].file);
-                alts.push(mediaList[i].alt || "");
-            }
-            for(var j = 0; j < mediaIndex; j++) {
-                files.push(mediaList[j].file);
-                alts.push(mediaList[j].alt || "");
-            }
-            this.filesToViewInGallery = files;
-            this.altsToViewInGallery = alts;
+            this.filesToViewInGallery = mediaList.map(m => m.file);
+            this.altsToViewInGallery = mediaList.map(m => m.alt || "");
+            this.galleryStartName = mediaList[mediaIndex].file.getFileProperties().name;
             this.showEmbeddedGallery = true;
         },
         openInGallery: function (entry) {
             this.filesToViewInGallery = [entry.file];
             this.altsToViewInGallery = [];
+            this.galleryStartName = null;
             this.showEmbeddedGallery = true;
         },
         isBlockedUser: function(username) {
