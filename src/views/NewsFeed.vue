@@ -270,6 +270,8 @@ module.exports = {
             pageEndIndex : 0,
             pageSize: 40,
             requestingMoreResults: false,
+            // when the timer's quiet refresh still in flight began, or null
+            quietRefreshSince: null,
             noMoreResults: false,
             showProfileViewForm:false,
             profile: {
@@ -372,7 +374,20 @@ module.exports = {
             });
     },
 	mounted(){
+        // while the feed is on screen, every three minutes: show what has arrived since
+        this.quietRefreshTimer = setInterval(() => {
+            if (document.visibilityState !== "visible")
+                return;
+            // not over older posts being loaded, or over the last tick's refresh, which would both
+            // rebuild the page at once; one that never ended stops counting after ten minutes
+            let quietOne = this.quietRefreshSince != null && Date.now() - this.quietRefreshSince < 10 * 60 * 1000;
+            if (this.socialFeed != null && this.hasLoadedInitialResults && !this.showSpinner && !this.requestingMoreResults && !quietOne)
+                this.refresh(true);
+        }, 3 * 60 * 1000);
 	},
+    beforeUnmount() {
+        clearInterval(this.quietRefreshTimer);
+    },
     methods: {
         displayCommentButton: function(entry, row) {
             if (this.displaySharingItem(entry)) {
@@ -1407,46 +1422,47 @@ module.exports = {
         getFileIconClass: function(file) {
             return this.getFileIcon(file);
         },
-	    retrieveUnSeen: function(startIndex, requestSize, results) {
+	    // fail: what to do with a failure, by default to show it and stop the spinner
+	    retrieveUnSeen: function(startIndex, requestSize, results, fail) {
 	        var future = peergos.shared.util.Futures.incomplete();
-	        this.retrieveUnSeenWithFuture(startIndex, requestSize, results, future);
+	        this.retrieveUnSeenWithFuture(startIndex, requestSize, results, future, fail);
 	        return future;
         },
-	    retrieveUnSeenWithFuture: function(startIndex, requestSize, results, future) {
+	    retrieveUnSeenWithFuture: function(startIndex, requestSize, results, future, fail) {
 	        if (! this.socialFeed.hasUnseen() ) {
 	            future.complete(results);
 	        } else {
                 var ctx = this.context;
                 let that = this;
+                let failed = typeof fail === "function" ? fail : function(throwable) {
+                    that.showMessage(throwable.getMessage());
+                    that.showSpinner = false;
+                };
                 this.socialFeed.getShared(startIndex, startIndex + requestSize, ctx.crypto, ctx.network).thenApply(function(items) {
                     let allEntries = items.toArray();
                     let newIndex = startIndex + allEntries.length;
                     that.socialFeed.setLastSeenIndex(newIndex).thenApply(function(res) {
-                        that.retrieveUnSeenWithFuture(newIndex, requestSize, results.concat(allEntries), future);
-                    }).exceptionally(function(throwable) {
-                        that.showMessage(throwable.getMessage());
-                        that.showSpinner = false;
-                    });
-                }).exceptionally(function(throwable) {
-                    that.showMessage(throwable.getMessage());
-                    that.showSpinner = false;
-                });
+                        that.retrieveUnSeenWithFuture(newIndex, requestSize, results.concat(allEntries), future, fail);
+                    }).exceptionally(failed);
+                }).exceptionally(failed);
             }
             return future;
         },
-	    retrieveResults: function(startIndex, endIndex) {
+	    retrieveResults: function(startIndex, endIndex, fail) {
 	        var future = peergos.shared.util.Futures.incomplete();
 	        if(startIndex < 0 || startIndex >= endIndex) {
     	        future.complete([]);
 	            return future;
 	        }
             var ctx = this.context;
-            this.socialFeed.getShared(startIndex, endIndex, ctx.crypto, ctx.network).thenApply(function(items) {
-                future.complete(items.toArray());
-            }).exceptionally(function(throwable) {
+            let that = this;
+            let failed = typeof fail === "function" ? fail : function(throwable) {
                 that.showMessage(throwable.getMessage());
                 that.showSpinner = false;
-            });
+            };
+            this.socialFeed.getShared(startIndex, endIndex, ctx.crypto, ctx.network).thenApply(function(items) {
+                future.complete(items.toArray());
+            }).exceptionally(failed);
             return future;
 	    },
         populateTimeline: function(entries) {
@@ -1723,37 +1739,55 @@ module.exports = {
             });
             return future;
         },
-        refresh: function() {
-            this.showSpinner = true;
+        // quietly, as the timer does it: no spinner, and a failure only logged, the member not having asked
+        refresh: function(quietly) {
+            let that = this;
+            let fail = function(throwable) {
+                if (quietly) {
+                    that.quietRefreshSince = null;
+                    console.log("newsfeed: refresh failed (" + (throwable && throwable.getMessage ? throwable.getMessage() : throwable) + ")");
+                } else {
+                    that.showMessage(throwable.getMessage());
+                    that.showSpinner = false;
+                }
+            };
+            if (! quietly)
+                this.showSpinner = true;
+            else
+                this.quietRefreshSince = Date.now();
             this.seenPosts = new Map();
             let lastSeenIndex = this.socialFeed.getLastSeenIndex();
             this.entryTree = new this.Tree(this);
             this.sharedItemsProcessedMap = new Map();
-            let that = this;
+            let done = function() {
+                if (! quietly)
+                    that.showSpinner = false;
+                else
+                    that.quietRefreshSince = null;
+            };
             this.socialFeed.update().thenApply(function(updated) {
                 that.socialFeed = updated;
                 that.updateSocialFeedInstance(updated);
-                that.retrieveUnSeen(lastSeenIndex, 100, []).thenApply(function(unseenItems) {
-                    that.retrieveResults(that.pageEndIndex, lastSeenIndex, []).thenApply(function(additionalItems) {
+                that.retrieveUnSeen(lastSeenIndex, 100, [], fail).thenApply(function(unseenItems) {
+                    that.retrieveResults(that.pageEndIndex, lastSeenIndex, fail).thenApply(function(additionalItems) {
                         let items = that.filterSharedItems(unseenItems.reverse().concat(additionalItems.reverse()));
                         var numberOfEntries = items.length;
                         if (numberOfEntries == 0) {
                             that.data = [];
-                            that.showSpinner = false;
+                            done();
                         } else {
                             that.buildTimeline(items).thenApply(function(timelineEntries) {
                                 that.data = timelineEntries;
-                                that.showSpinner = false;
+                                done();
                             });
                         }
-                    }).exceptionally(function(throwable) {
-                        that.showMessage(throwable.getMessage());
-                        that.showSpinner = false;
-                    });
-                }).exceptionally(function(throwable) {
-                    that.showMessage(throwable.getMessage());
-                    that.showSpinner = false;
-                });
+                    }).exceptionally(fail);
+                }).exceptionally(fail);
+            }).exceptionally(function(throwable) {
+                // as before for a refresh the member asked for, which leaves this to the spinner
+                if (quietly)
+                    fail(throwable);
+                return null;
             });
         },
     },
