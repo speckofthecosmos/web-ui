@@ -96,4 +96,19 @@ module.exports = {
 .feed-time {
     cursor: pointer;
 }
+
+/* a finger's 44px, on a phone and on any touch screen; the margins give the extra back, so the
+   line is as tall as it was and the menu's dots sit where they did */
+@media (max-width: 600px), (pointer: coarse) {
+    .feed-meta .feed-post__more {
+        width: 44px;
+        height: 44px;
+        margin: -10px -10px -10px -4px;
+    }
+
+    .feed-meta .feed-time {
+        padding: 14px 0;
+        margin: -14px 0;
+    }
+}
 </style>

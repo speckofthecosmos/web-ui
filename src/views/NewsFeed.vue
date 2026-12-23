@@ -23,16 +23,38 @@
 		</button>
 	</div>
 
-        <section v-if="buildingFeed" class="pg-empty">
+        <!-- the circle a pull from the top of the list brings down, then spins while it refreshes -->
+        <transition name="feed-pull">
+            <div v-if="pulling || pullSpinning" class="feed-pull" aria-hidden="true"
+                :style="{'--feed-pull-y': (pullSpinning ? pullThreshold : Math.min(pullDistance, pullThreshold)) - 24 + 'px', '--feed-pull-turn': pullDistance * 4 + 'deg'}">
+                <svg class="refresh-icon" :class="{imageRotate: pullSpinning}" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path d="M1639 1056q0 5-1 7-64 268-268 434.5t-478 166.5q-146 0-282.5-55t-243.5-157l-129 129q-19 19-45 19t-45-19-19-45v-448q0-26 19-45t45-19h448q26 0 45 19t19 45-19 45l-137 137q71 66 161 102t187 36q134 0 250-65t186-179q11-17 53-117 8-23 30-23h192q13 0 22.5 9.5t9.5 22.5zm25-800v448q0 26-19 45t-45 19h-448q-26 0-45-19t-19-45 19-45l138-138q-148-137-349-137-134 0-250 65t-186 179q-11 17-53 117-8 23-30 23h-199q-13 0-22.5-9.5t-9.5-22.5v-7q65-268 270-434.5t480-166.5q146 0 284 55.5t245 156.5l130-129q19-19 45-19t45 19 19 45z" fill="currentColor"/></svg>
+            </div>
+        </transition>
+
+        <!-- a first load that failed: as it was before the placeholders -->
+        <section v-if="firstPageShown && buildingFeed" class="pg-empty">
             <span class="pg-empty__mark" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h10M7 17h6"/></svg>
             </span>
             <h2>{{ translate("NEWSFEED.BUILDING") }}</h2>
             <p>{{ translate("NEWSFEED.MINUTE") }}</p>
         </section>
-    <main v-else class="newsfeed__container">
-            <Spinner v-if="showSpinner"></Spinner>
-            <div @click="closeMenus($event)" class="newsfeed__column">
+    <main v-if="!firstPageShown || !buildingFeed" class="newsfeed__container">
+            <!-- until the first page is shown: three cards' shapes where the cards will be -->
+            <section v-if="showPlaceholders" class="feed-skeletons">
+                <p v-if="buildingFeed" class="pg-note">{{ translate("NEWSFEED.BUILDING") }}</p>
+                <span class="feed-skeletons__status" role="status">{{ translate("NEWSFEED.LOADING") }}</span>
+                <div v-for="n in 3" :key="n" class="feed-card feed-skeleton" aria-hidden="true">
+                    <div class="feed-skeleton__head">
+                        <span class="feed-skeleton__circle"></span>
+                        <span class="feed-skeleton__bar feed-skeleton__bar--name"></span>
+                    </div>
+                    <span class="feed-skeleton__bar"></span>
+                    <span v-if="n == 1" class="feed-skeleton__media"></span>
+                </div>
+            </section>
+            <Spinner v-if="showSpinner && !showPlaceholders"></Spinner>
+            <div v-if="!buildingFeed" @click="closeMenus($event)" class="newsfeed__column">
                 <AppInstall
                     v-if="showAppInstallation"
                     v-on:hide-app-installation="closeAppInstallation"
@@ -52,6 +74,7 @@
                     :socialPostAction="socialPostAction"
                     :currentSocialPostEntry="currentSocialPostEntry">
                 </SocialPost>
+                <KeyboardHelp v-if="showKeyboardHelp" @close="showKeyboardHelp = false"></KeyboardHelp>
                 <Gallery
                     v-if="showEmbeddedGallery"
                     v-on:hide-gallery="showEmbeddedGallery = false"
@@ -95,7 +118,7 @@
                     <li id='open-in-app' v-for="app in availableApps" tabindex="0" v-on:keyup.enter="appOpen($event, app.name, app.path, app.file)" v-on:click="appOpen($event, app.name, app.path, app.file)">{{app.contextMenuText}}</li>
                 </ul>
                 <div id="scroll-area">
-                    <section v-if="data.length==0" class="pg-empty">
+                    <section v-if="firstPageShown && data.length==0" class="pg-empty">
                         <span class="pg-empty__mark" aria-hidden="true">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h10M7 17h6"/></svg>
                         </span>
@@ -142,6 +165,8 @@ const AppInstall = require("../components/sandbox/AppInstall.vue");
 const Confirm = require("../components/confirm/Confirm.vue");
 const SocialPost = require("../components/social/SocialPost.vue");
 const FeedCard = require("../components/social/FeedCard.vue");
+const KeyboardHelp = require("../components/social/KeyboardHelp.vue");
+const pullRefresh = require("../components/social/pull-refresh.js");
 const rules = require("../components/social/feed-rules.js");
 const feedMerge = require("../components/social/feed-merge.js");
 const { altsOf, altFor } = require("../components/social/alt-marker.js");
@@ -162,6 +187,7 @@ module.exports = {
     components: {
 		SocialPost,
 		FeedCard,
+		KeyboardHelp,
 		FolderPicker,
 		Gallery,
 		ViewProfile,
@@ -175,7 +201,16 @@ module.exports = {
     data: function() {
         return {
             buildingFeed: true,
+            // the first load has ended, whichever way: the placeholders go, and the spinner is
+            // for whatever comes after
+            firstPageShown: false,
             showSpinner: false,
+            showKeyboardHelp: false,
+            // a pull from the top of the list: how far, in px after resistance, and its refresh
+            pulling: false,
+            pullDistance: 0,
+            pullSpinning: false,
+            pullThreshold: pullRefresh.THRESHOLD,
             data: [],
             // the newest whole list built, of which data is what shows: less the threads held
             // back under the pill (by their root's link), newCount of them
@@ -277,6 +312,7 @@ module.exports = {
                                 that.show(timelineEntries);
                                 that.showSpinner = false;
                                 that.hasLoadedInitialResults = true;
+                                that.firstPageShown = true;
                                 Vue.nextTick(function() {
                                     that.refresh();
                                 });
@@ -285,10 +321,12 @@ module.exports = {
                 }).exceptionally(function(throwable) {
                     that.showMessage(throwable.getMessage());
                     that.showSpinner = false;
+                    that.firstPageShown = true;
                 });
             }).exceptionally(function(throwable) {
                 that.showMessage(throwable.getMessage());
                 that.showSpinner = false;
+                that.firstPageShown = true;
             });
     },
 	mounted(){
@@ -302,9 +340,17 @@ module.exports = {
             if (this.socialFeed != null && this.hasLoadedInitialResults && !this.showSpinner && !this.requestingMoreResults && !quietOne)
                 this.refresh(true);
         }, 3 * 60 * 1000);
+        this.keyListener = e => this.onKey(e);
+        document.addEventListener("keydown", this.keyListener);
+        this.detachPull = pullRefresh.attach(this.$el, () => this.canPull(), d => {
+            this.pulling = d > 0;
+            this.pullDistance = d;
+        }, pulled => this.endPull(pulled));
 	},
     beforeUnmount() {
         clearInterval(this.quietRefreshTimer);
+        document.removeEventListener("keydown", this.keyListener);
+        this.detachPull();
     },
     methods: {
         // what an entry shows and who may do what with it: the rules the card draws by (feed-rules.js)
@@ -369,6 +415,85 @@ module.exports = {
                 that.currentSocialPostEntry = null;
                 that.socialPostAction = 'add';
                 that.showSocialPostForm = true;
+            });
+        },
+        // a dialog, a viewer, the gallery or the phone's navigation panel over the feed, or one
+        // of the feed's own menus open (they are in the page only while open)
+        overlayOpen: function() {
+            return document.body.classList.contains("pg-dialog-open")
+                || document.querySelector(".pg-dialog, .pg-viewer, .pg-gallery") != null
+                || this.$el.querySelector(".pg-menu") != null;
+        },
+        // the keys, never while the member is typing, holds Ctrl, Meta or Alt, or has something
+        // open over the feed
+        onKey: function(e) {
+            if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing)
+                return;
+            let target = e.target;
+            if (target instanceof Element && (target.closest("input, textarea, select") != null || target.isContentEditable))
+                return;
+            if (this.buildingFeed || this.overlayOpen())
+                return;
+            if (e.key === "n")
+                this.addNewPost();
+            else if (e.key === "j")
+                this.focusCard(1);
+            else if (e.key === "k")
+                this.focusCard(-1);
+            else if (e.key === "r")
+                this.replyToFocusedCard();
+            else if (e.key === "?")
+                this.showKeyboardHelp = true;
+            else
+                return;
+            e.preventDefault();
+        },
+        focusedCard: function() {
+            let el = document.activeElement;
+            return el instanceof Element ? el.closest("#feed .feed-card[data-entry-link]") : null;
+        },
+        // the next or previous card from the focused one; with none focused, the first in view
+        focusCard: function(step) {
+            let cards = [...this.$el.querySelectorAll("#feed .feed-card[data-entry-link]")];
+            if (cards.length == 0)
+                return;
+            let at = cards.indexOf(this.focusedCard());
+            let card = at < 0 ? (cards.find(c => c.getBoundingClientRect().bottom > 0) || cards[0])
+                : cards[Math.max(0, Math.min(cards.length - 1, at + step))];
+            let still = window.matchMedia != null && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            card.focus({preventScroll: true});
+            card.scrollIntoView({block: "start", behavior: still ? "auto" : "smooth"});
+        },
+        // what the Reply (or Comment) button of the card's post or share does
+        replyToFocusedCard: function() {
+            let card = this.focusedCard();
+            let button = card == null ? null : card.querySelector("[data-root-reply]");
+            if (button != null)
+                button.click();
+        },
+        canPull: function() {
+            return this.firstPageShown && ! this.buildingFeed && this.socialFeed != null && ! this.pullSpinning && ! this.overlayOpen();
+        },
+        // far enough: spin while a quiet refresh runs, then put what it found straight in, as
+        // the list is at its top; short of it, the circle goes back up and nothing happens
+        endPull: function(pulled) {
+            this.pulling = false;
+            this.pullDistance = 0;
+            if (! pulled)
+                return;
+            this.pullSpinning = true;
+            // a refresh takes a few seconds; one whose reads died never settles, and the circle
+            // must not turn for good (nor pull stay off) because of it
+            let gaveUp = new Promise(resolve => setTimeout(() => resolve("gave up"), this.pullGiveUpMs || 30000));
+            Promise.race([Promise.resolve(this.refresh(true, true)), gaveUp]).then(result => {
+                this.pullSpinning = false;
+                if (result === "gave up")
+                    this.showMessage(this.translate("NEWSFEED.PULL.FAILED"));
+                else
+                    this.showNewPosts();
+            }, e => {
+                this.pullSpinning = false;
+                console.log("newsfeed: pull to refresh failed (" + e + ")");
             });
         },
         closeSocialPostForm: function(action, newPath, newSocialPost, newFile, originalPath) {
@@ -914,6 +1039,7 @@ module.exports = {
                     that.showSpinner = false;
                     that.requestingMoreResults = false;
                     that.noMoreResults = true;
+                    that.firstPageShown = true;
                     that.data = that.data.concat({isLastEntry: true});
                } else {
                     that.processItems(items).thenApply(function(addedCount) {
@@ -923,6 +1049,7 @@ module.exports = {
                         } else {
                             that.requestingMoreResults = false;
                             that.showSpinner = false;
+                            that.firstPageShown = true;
                         }
                     });
                }
@@ -930,6 +1057,7 @@ module.exports = {
                 that.showMessage(throwable.getMessage());
                 that.showSpinner = false;
                 that.requestingMoreResults = false;
+                that.firstPageShown = true;
             });
         },
         showMessage: function(title, body) {
@@ -1169,14 +1297,6 @@ module.exports = {
         threadIndent: function(item) {
             return rules.threadIndent(item);
         },
-        fromUTCtoLocal: function(dateTime) {
-            let date = new Date(dateTime.toString() + "+00:00");//adding UTC TZ in ISO_OFFSET_DATE_TIME ie 2021-12-03T10:25:30+00:00
-            let formatted = date.getFullYear() + '-' + (date.getMonth() + 1) + '-' + date.getDate()
-                + ' ' + (date.getHours() < 10 ? '0' : '') + date.getHours()
-                + ':' + (date.getMinutes() < 10 ? '0' : '') + date.getMinutes()
-                + ':' + (date.getSeconds() < 10 ? '0' : '') + date.getSeconds();
-            return formatted;
-        },
         isNewChat: function(filePath, isChat) {
             let pathParts = filePath.split('/').filter(n => n.length > 0);
             if (pathParts[1] != ".messaging") {
@@ -1256,12 +1376,6 @@ module.exports = {
             let isPost = socialPost != null;
             var status = "";
             if (isPost) {
-                let isReply = socialPost.parent.ref != null;
-                var identity = socialPost.author == this.context.username ? this.translate("NEWSFEED.YOU")+" " : "";
-
-                info = isReply ? "commented at " : "posted at ";
-                info = identity + info;
-                info = info + this.fromUTCtoLocal(socialPost.postTime);
                 name = socialPost.body.toArray([])[0].inlineText();
                 if (socialPost.previousVersions.toArray([]).length > 0) {
                     status = "["+this.translate("NEWSFEED.EDITED")+"]";
@@ -1687,14 +1801,15 @@ module.exports = {
             });
         },
         // quietly, as the timer does it: no spinner, and a failure only logged, the member not
-        // having asked; new threads are then held under the pill. Resolves to how many are held.
+        // having asked (sayFailure, for a pull, which the member did ask for: in a toast as well);
+        // new threads are then held under the pill. Resolves to how many are held.
         // A quiet call while one runs gets that one's promise. One the member asked for takes
         // over from a quiet one at once: each run has a generation, and a run a later one has
         // replaced draws nothing when it ends, if it ever does. One the member asked for while
         // another of theirs is reading runs once more after it, as that one may have read too
         // soon for what they just posted: one re-run, however many ask. One that never ended
         // stops counting after ten minutes.
-        refresh: function(quietly) {
+        refresh: function(quietly, sayFailure) {
             let running = this.refreshRun;
             if (running != null && Date.now() - running.since < 10 * 60 * 1000) {
                 if (quietly)
@@ -1707,6 +1822,9 @@ module.exports = {
                 this.quietRefreshSince = null;
             }
             let that = this;
+            // read before the run is counted: a Refresh pressed before the feed is read throws
+            // here, and a run that never started must not hold every refresh after it
+            let lastSeenIndex = this.socialFeed.getLastSeenIndex();
             this.refreshGen = (this.refreshGen || 0) + 1;
             let run = {quietly: !! quietly, since: Date.now(), gen: this.refreshGen};
             let live = function() {
@@ -1726,6 +1844,8 @@ module.exports = {
                 } else if (quietly) {
                     that.quietRefreshSince = null;
                     console.log("newsfeed: refresh failed (" + (throwable && throwable.getMessage ? throwable.getMessage() : throwable) + ")");
+                    if (sayFailure)
+                        that.showMessage(throwable && throwable.getMessage ? throwable.getMessage() : String(throwable));
                 } else {
                     that.showMessage(throwable && throwable.getMessage ? throwable.getMessage() : String(throwable));
                     that.showSpinner = false;
@@ -1751,7 +1871,6 @@ module.exports = {
             else
                 this.quietRefreshSince = Date.now();
             this.seenPosts = new Map();
-            let lastSeenIndex = this.socialFeed.getLastSeenIndex();
             this.entryTree = new this.Tree(this);
             this.sharedItemsProcessedMap = new Map();
             let done = function() {
@@ -1822,6 +1941,11 @@ module.exports = {
 		]),
         friendnames: function() {
             return this.socialData.friends;
+        },
+        // the placeholders, until the first load ends or shows a real card, whichever is first:
+        // a first slice with nothing to show goes on loading with the cards it finds on screen
+        showPlaceholders: function() {
+            return ! this.firstPageShown && this.data.length == 0;
         },
         newPostsText: function() {
             return this.newCount == 1 ? this.translate("NEWSFEED.NEWPOSTS.ONE")
@@ -2215,6 +2339,131 @@ module.exports = {
 @media (max-width: 600px) {
 	.feed-card {
 		padding: 14px;
+	}
+}
+
+/* a finger's 44px, on a phone and on any touch screen; the pill is 44 tall already */
+@media (max-width: 600px), (pointer: coarse) {
+	.newsfeed-view .feed-new-posts {
+		min-width: 44px;
+	}
+}
+
+/* until the first page is shown: three cards' shapes where the cards will be, the first with
+   a picture's, the shapes pulsing */
+.feed-skeletons {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.feed-skeletons__status {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
+}
+
+.feed-skeleton__head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.feed-skeleton__circle,
+.feed-skeleton__bar,
+.feed-skeleton__media {
+	display: block;
+	background-color: var(--pg-surface-2);
+	animation: feed-skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+.feed-skeleton__circle {
+	flex: none;
+	width: 32px;
+	height: 32px;
+	border-radius: 50%;
+}
+
+.feed-skeleton__bar {
+	width: 80%;
+	height: 12px;
+	border-radius: var(--radius-pill);
+}
+
+.feed-skeleton__bar--name {
+	width: 120px;
+}
+
+.feed-skeleton__media {
+	width: 100%;
+	aspect-ratio: 16 / 9;
+	border-radius: var(--radius-field);
+}
+
+@keyframes feed-skeleton-pulse {
+	0%, 100% {
+		opacity: 1;
+	}
+	50% {
+		opacity: .55;
+	}
+}
+
+/* the circle a pull brings down under the top edge, turning with the finger */
+.feed-pull {
+	position: fixed;
+	top: 0;
+	left: 50%;
+	z-index: 40;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 40px;
+	height: 40px;
+	margin-left: -20px;
+	border-radius: 50%;
+	color: var(--pg-muted);
+	background-color: var(--bg);
+	box-shadow: var(--pg-shadow);
+	transform: translateY(var(--feed-pull-y, 0));
+	pointer-events: none;
+}
+
+.feed-pull svg {
+	transform: rotate(var(--feed-pull-turn, 0deg));
+}
+
+/* a pull let go short of the mark springs back up */
+.feed-pull-leave-active {
+	transition: transform 150ms ease-out, opacity 150ms ease-out;
+}
+
+.feed-pull-leave-to {
+	transform: translateY(-40px);
+	opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.feed-skeleton__circle,
+	.feed-skeleton__bar,
+	.feed-skeleton__media {
+		animation: none;
+	}
+
+	.feed-pull svg,
+	.feed-pull .imageRotate {
+		transform: none;
+		animation: none;
+	}
+
+	.feed-pull-leave-active {
+		transition: none;
 	}
 }
 
