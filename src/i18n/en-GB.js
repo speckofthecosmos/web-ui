@@ -613,6 +613,7 @@ module.exports = {
     "NEWSFEED.POST.UPLOAD":"Encrypting and uploading",
     "NEWSFEED.POST.ALT.LABEL":"Description (alt text)",
     "NEWSFEED.POST.ALT.PLACEHOLDER":"Optional",
+    "NEWSFEED.POST.COUNT":"$COUNT / 1000",
     "NEWSFEED.POST.SHARE.WITH":"Share post with:",
     "NEWSFEED.POST.SHARE.WITH.FRIENDS":"Friends",
     "NEWSFEED.POST.SHARE.WITH.FOLLOWERS":"Followers (Includes Friends)",

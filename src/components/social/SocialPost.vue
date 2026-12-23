@@ -8,7 +8,11 @@
 					<DialogClose @close="close()"/>
 				</header>
 				<div class="pg-dialog__body social-post__body">
-					<textarea id="social-post-text" class="pg-input social-post__text" :class="{'social-post__text--drop': dragging}" rows="6" :placeholder="textAreaPlaceholder" maxlength="1000" v-model="post" @paste="pasteFiles"></textarea>
+					<div class="social-post__write">
+						<textarea id="social-post-text" class="pg-input social-post__text" :class="{'social-post__text--drop': dragging}" rows="6" :placeholder="textAreaPlaceholder" maxlength="1000" v-model="post" @paste="pasteFiles"></textarea>
+						<!-- the count the box's maxlength keeps, once it is near -->
+						<div v-if="post.length >= 900" class="social-post__count" :class="{'social-post__count--full': post.length >= 1000}" aria-live="polite">{{ translate("NEWSFEED.POST.COUNT").replace("$COUNT", post.length) }}</div>
+					</div>
 					<div v-if="socialPostAction=='add' || socialPostAction=='reply'" class="social-post__media">
 						<button type="button" class="pg-btn" @click="triggerUpload">Upload Media</button>
 						<ul v-if="mediaFilenames.length > 0" class="social-post__files">
@@ -876,6 +880,50 @@ module.exports = {
 .social-post__option input:focus-visible + .social-post__mark {
 	outline: 2px solid var(--pg-focus);
 	outline-offset: 2px;
+}
+
+/* the box and, from 900 characters, how many of the 1000 it takes are used */
+.social-post__write {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.social-post__count {
+	align-self: flex-end;
+	font-size: var(--text-small);
+	font-variant-numeric: tabular-nums;
+	color: var(--pg-muted);
+}
+
+.social-post__count--full {
+	color: var(--pg-on-error);
+}
+
+/* on a phone the composer is a sheet over the whole screen, the box taking the room the rest
+   leaves; the app's other dialogs stay centred (2_status-cards.css). 100vh first, for a browser
+   without dvh */
+@media (max-width: 600px) {
+	.pg-dialog__mask.social-post {
+		padding: 0;
+	}
+
+	.social-post .social-post__dialog {
+		width: 100%;
+		height: 100vh;
+		height: 100dvh;
+		max-height: none;
+		border: 0;
+		border-radius: 0;
+	}
+
+	.social-post .social-post__write {
+		flex: 1 0 auto;
+	}
+
+	.social-post .social-post__text {
+		flex: 1 1 auto;
+	}
 }
 
 
