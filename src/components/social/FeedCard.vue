@@ -38,32 +38,28 @@
                                         <svg class="inline-svg" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M896 384q-204 0-381.5 69.5t-282 187.5-104.5 255q0 112 71.5 213.5t201.5 175.5l87 50-27 96q-24 91-70 172 152-63 275-171l43-38 57 6q69 8 130 8 204 0 381.5-69.5t282-187.5 104.5-255-104.5-255-282-187.5-381.5-69.5zm896 512q0 174-120 321.5t-326 233-450 85.5q-70 0-145-8-198 175-460 242-49 14-114 22h-5q-15 0-27-10.5t-16-27.5v-1q-3-4-.5-12t2-10 4.5-9.5l6-9 7-8.5 8-9q7-8 31-34.5t34.5-38 31-39.5 32.5-51 27-59 26-76q-157-89-247.5-220t-90.5-281q0-174 120-321.5t326-233 450-85.5 450 85.5 326 233 120 321.5z"/></svg>
                                         Comment
                                     </button>
+                                    <span v-if="commentCount > 0" class="feed-count">{{ plural("NEWSFEED.COMMENTS", commentCount) }}</span>
                                 </div>
                             </div>
                             <div v-if="hasThread(entry)" class="feed-thread">
-                                    <div v-for="(row, rowIndex) in entry">
-                                        <div v-if="displayMedia(entry, rowIndex, row)">
-                                            <PostMedia :media="row.mediaList" v-bind:style="{ marginLeft: threadIndent(row) }" @view-media="$emit('view-media', row.mediaList, $event)"></PostMedia>
-                                            <div v-if="displayCommentButtonForPrevious(entry, rowIndex)" class="feed-actions" v-bind:style="{ marginLeft: threadIndent(entry[rowIndex-1]) }">
-                                                <button type="button" class="pg-btn pg-btn--quiet feed-action" @click="$emit('reply', $event, entry[rowIndex-1])">
-                                                    <svg class="inline-svg" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M1792 1120q0 166-127 451-3 7-10.5 24t-13.5 30-13 22q-12 17-28 17-15 0-23.5-10t-8.5-25q0-9 2.5-26.5t2.5-23.5q5-68 5-123 0-101-17.5-181t-48.5-138.5-80-101-105.5-69.5-133-42.5-154-21.5-175.5-6h-224v256q0 26-19 45t-45 19-45-19l-512-512q-19-19-19-45t19-45l512-512q19-19 45-19t45 19 19 45v256h224q713 0 875 403 53 134 53 333z"/></svg>
-                                                    Reply
-                                                </button>
-                                            </div>
+                                    <div v-for="unit in folded.shown" :key="unit.key" :data-unit="unit.key" class="feed-post" :class="{'feed-post--hidden': unit.hidden, 'feed-post--reply': unit.row.indent > 1}" v-bind:style="{ marginLeft: threadIndent(unit.row) }">
+                                        <div v-if="unit.hidden" class="post-content pg-note">{{ translate("NEWSFEED.HIDDEN.BLOCKED") }}</div>
+                                        <PostHeader v-if="!unit.hidden" :row="unit.row" @profile="$emit('profile', $event)" @friend="$emit('friend', $event, unit.row)" @menu="$emit('post-menu', $event, unit.row)"></PostHeader>
+                                        <PostText v-if="!unit.hidden && unit.row.name.length > 0" :text="unit.row.name"></PostText>
+                                        <PostMedia v-if="unit.media" :media="unit.media.mediaList" @view-media="$emit('view-media', unit.media.mediaList, $event)"></PostMedia>
+                                        <div v-if="unit.reply" class="feed-actions">
+                                            <button type="button" class="pg-btn pg-btn--quiet feed-action" @click="$emit('reply', $event, unit.row)">
+                                                <svg class="inline-svg" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M1792 1120q0 166-127 451-3 7-10.5 24t-13.5 30-13 22q-12 17-28 17-15 0-23.5-10t-8.5-25q0-9 2.5-26.5t2.5-23.5q5-68 5-123 0-101-17.5-181t-48.5-138.5-80-101-105.5-69.5-133-42.5-154-21.5-175.5-6h-224v256q0 26-19 45t-45 19-45-19l-512-512q-19-19-19-45t19-45l512-512q19-19 45-19t45 19 19 45v256h224q713 0 875 403 53 134 53 333z"/></svg>
+                                                Reply
+                                            </button>
+                                            <span v-if="unit.index == 0 && commentCount > 0" class="feed-count">{{ plural("NEWSFEED.COMMENTS", commentCount) }}</span>
                                         </div>
-                                        <div v-if="displayPost(entry, rowIndex, row) && isHidden(row)" class="feed-post feed-post--hidden" :class="{'feed-post--reply': row.indent > 1}" v-bind:style="{ marginLeft: threadIndent(row) }">
-                                            <div class="post-content pg-note">{{ translate("NEWSFEED.HIDDEN.BLOCKED") }}</div>
+                                        <div v-if="folded.repliesHidden[unit.key]" class="feed-actions">
+                                            <button type="button" class="pg-btn pg-btn--quiet feed-action" @click="openReplies(unit)">{{ plural("NEWSFEED.REPLIES", folded.repliesHidden[unit.key]) }}</button>
                                         </div>
-                                        <div v-if="displayPost(entry, rowIndex, row) && !isHidden(row)" class="feed-post" :class="{'feed-post--reply': row.indent > 1}" v-bind:style="{ marginLeft: threadIndent(row) }">
-                                                <PostHeader :row="row" @profile="$emit('profile', $event)" @friend="$emit('friend', $event, row)" @menu="$emit('post-menu', $event, row)"></PostHeader>
-                                                <PostText v-if="row.name.length > 0" :text="row.name"></PostText>
-                                            <div v-if="!(rowIndex + 1 < entry.length && entry[rowIndex+1].isMedia) && displayCommentButton(entry, row)" class="feed-actions">
-                                                <button type="button" class="pg-btn pg-btn--quiet feed-action" @click="$emit('reply', $event, row)">
-                                                    <svg class="inline-svg" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M1792 1120q0 166-127 451-3 7-10.5 24t-13.5 30-13 22q-12 17-28 17-15 0-23.5-10t-8.5-25q0-9 2.5-26.5t2.5-23.5q5-68 5-123 0-101-17.5-181t-48.5-138.5-80-101-105.5-69.5-133-42.5-154-21.5-175.5-6h-224v256q0 26-19 45t-45 19-45-19l-512-512q-19-19-19-45t19-45l512-512q19-19 45-19t45 19 19 45v256h224q713 0 875 403 53 134 53 333z"/></svg>
-                                                    Reply
-                                                </button>
-                                            </div>
-                                        </div>
+                                    </div>
+                                    <div v-if="folded.moreCount > 0" class="feed-actions feed-more">
+                                        <button type="button" class="pg-btn pg-btn--quiet feed-action" @click="showMoreComments()">{{ plural("NEWSFEED.COMMENTS.MORE", folded.moreCount) }}</button>
                                     </div>
                             </div>
                             </div>
@@ -79,6 +75,7 @@ const PostMedia = require("./PostMedia.vue");
 const i18n = require("../../i18n/index.js");
 const fileIcon = require("../../mixins/fileicon/index.js");
 const rules = require("./feed-rules.js");
+const fold = require("./feed-fold.js");
 
 /** One entry of the feed, as the feed's blocks build it: a share, with what can be done with
  *  it, and the thread of posts, comments and their pictures under it. What a click asks for is
@@ -104,8 +101,44 @@ module.exports = {
             'context',
             'socialData',
         ]),
+        // the thread as a post or comment at a time, each with its pictures and its Reply
+        threadUnits: function() {
+            return fold.units(this.entry, {
+                displayPost: this.displayPost,
+                displayMedia: this.displayMedia,
+                displayCommentButton: this.displayCommentButton,
+                isHidden: this.isHidden,
+            });
+        },
+        // what of it shows, by what the member has opened and what they have just written
+        folded: function() {
+            let state = {thread: fold.openThreads.has(this.entry[0].link), comments: fold.openComments};
+            return fold.fold(this.threadUnits, state, fold.pinned(this.threadUnits, this.context.username));
+        },
+        commentCount: function() {
+            return fold.commentCount(this.threadUnits);
+        },
     },
     methods: {
+        // a count in words: the key's .ONE for one, the key with $COUNT otherwise
+        plural: function(key, n) {
+            return n == 1 ? this.translate(key + ".ONE") : this.translate(key).replace("$COUNT", n);
+        },
+        showMoreComments: function() {
+            let before = new Set(this.folded.shown.map(u => u.key));
+            fold.openThreads.add(this.entry[0].link);
+            this.$nextTick(() => {
+                let first = this.folded.shown.find(u => !before.has(u.key));
+                let el = first == null ? null : [...this.$el.querySelectorAll(".feed-thread > .feed-post")].find(e => e.dataset.unit === first.key);
+                if (el != null) {
+                    el.setAttribute("tabindex", "-1");
+                    el.focus();
+                }
+            });
+        },
+        openReplies: function(unit) {
+            fold.openComments.add(unit.key);
+        },
         displaySharingItem: function(entry) {
             return rules.displaySharingItem(entry);
         },
@@ -117,9 +150,6 @@ module.exports = {
         },
         displayCommentButton: function(entry, row) {
             return rules.displayCommentButton(this.socialData, this.context.username, entry, row);
-        },
-        displayCommentButtonForPrevious: function(entry, rowIndex) {
-            return rules.displayCommentButtonForPrevious(this.socialData, this.context.username, entry, rowIndex);
         },
         hasThread: function(entry) {
             return rules.hasThread(this.socialData, entry);
@@ -142,3 +172,18 @@ module.exports = {
     },
 }
 </script>
+
+<style>
+/* how many comments the thread has, beside the post's Reply: words, not a control */
+.feed-actions .feed-count {
+	align-self: center;
+	font-size: var(--text-small);
+	color: var(--pg-muted);
+}
+
+/* the rest of the comments, under the last one shown, where a comment's own Reply sits: the
+   16px indent, 2px thread line and 12px padding of a comment */
+.feed-thread > .feed-actions.feed-more {
+	margin-left: 30px;
+}
+</style>
