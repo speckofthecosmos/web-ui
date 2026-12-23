@@ -596,6 +596,7 @@ module.exports = {
     "NEWSFEED.COMMENT":"comment",
     "NEWSFEED.MORE":"Show more",
     "NEWSFEED.EDITED":"edited",
+    "NEWSFEED.NOW":"now",
     "NEWSFEED.DELETE.CONFIRM":"Are you sure you want to delete the ",
     "NEWSFEED.POST":"post",
     "NEWSFEED.POST.BUTTON":"Post",

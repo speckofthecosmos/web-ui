@@ -16,9 +16,12 @@
                                                         v-if="row.sharer!= context.username && !canLoadProfile(row.sharer)"
                                                         v-on:click="$emit('friend', $event)"
                                                         class="feed-author feed-link">
-                                                        <span>{{ row.sharer }}&nbsp;</span>
+                                                        <span>{{ row.sharer }}</span>
                                                     </a>
-                                                    <span class="feed-info">{{ row.info }}</span>
+                                                    <span v-if="row.sharer == context.username && row.socialPost != null" class="feed-author">{{ row.sharer }}</span>
+                                                    <span v-if="row.socialPost != null" class="feed-meta__dot" aria-hidden="true">&middot;</span>
+                                                    <time v-if="row.socialPost != null" class="feed-time" :datetime="created.toISOString()" :title="fullTitle" @click="showFull = ! showFull">{{ showFull ? fullTime(created) : shortTime(created, clock.now) }}</time>
+                                                    <span v-if="row.socialPost == null" class="feed-info">{{ row.info }}</span>
                                                     <span class="feed-status">{{ row.status}}</span>
                                                     </span>
                                                     <button v-if="row.sharer == context.username" type="button" class="feed-post__more" aria-label="Edit or delete" @click="$emit('menu', $event)">
@@ -30,6 +33,7 @@
 <script>
 const i18n = require("../../i18n/index.js");
 const rules = require("./feed-rules.js");
+const feedTime = require("./feed-time.js");
 
 /** The line over a post or a comment in the feed: its author's photo or initial, their name
  *  (which offers to send a friend request when they are not one), what they did and when, and
@@ -41,13 +45,43 @@ module.exports = {
         row: {type: Object, required: true},
     },
     emits: ['profile', 'friend', 'menu'],
+    data() {
+        return {showFull: false};
+    },
+    created() {
+        feedTime.freshen();
+    },
+    mounted() {
+        feedTime.start();
+    },
+    beforeUnmount() {
+        feedTime.stop();
+    },
     computed: {
+        clock() {
+            return feedTime.clock;
+        },
+        created() {
+            return feedTime.createdAt(this.row.socialPost);
+        },
+        // Dec 19, 2026, 2:05 PM, and on an edited post · edited Dec 20, 2026, 9:00 AM
+        fullTitle() {
+            let edited = feedTime.editedAt(this.row.socialPost);
+            return feedTime.fullTime(this.created)
+                + (edited == null ? '' : ' · ' + this.translate("NEWSFEED.EDITED") + ' ' + feedTime.fullTime(edited));
+        },
         ...Vuex.mapState([
             'context',
             'socialData',
         ]),
     },
     methods: {
+        shortTime: function(date, now) {
+            return feedTime.shortTime(date, now, this.translate("NEWSFEED.NOW"));
+        },
+        fullTime: function(date) {
+            return feedTime.fullTime(date);
+        },
         canLoadProfile: function(sharer) {
             return rules.canLoadProfile(this.socialData, sharer);
         },
@@ -57,3 +91,9 @@ module.exports = {
     },
 }
 </script>
+
+<style>
+.feed-time {
+    cursor: pointer;
+}
+</style>
