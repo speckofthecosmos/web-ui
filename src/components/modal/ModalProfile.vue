@@ -163,7 +163,7 @@ module.exports = {
             previousPrimaryEmail: "",
             previousStatus: "",
             previousWebRoot: "",
-            BIO_MAX_LENGTH: 200,
+            BIO_MAX_LENGTH: 500,
             STATUS_MAX_LENGTH: 50,
             FIRSTNAME_MAX_LENGTH: 25,
             LASTNAME_MAX_LENGTH: 25,

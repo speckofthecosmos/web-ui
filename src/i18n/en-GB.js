@@ -946,5 +946,26 @@ module.exports = {
     "APPDETAILS.FOLDERS.STALE":"No longer available",
     "APPDETAILS.FOLDERS.REVOKE":"Revoke",
     "APPDETAILS.FOLDERS.REVOKE.ALL":"Revoke all",
-    "APPDETAILS.FOLDERS.NOTE":"Revoking stops this app using the folder. The folder and its files are not changed."
+    "APPDETAILS.FOLDERS.NOTE":"Revoking stops this app using the folder. The folder and its files are not changed.",
+
+    // share-inset
+    "SHARE.LOCKED":"You can't see this post. Only the people $NAME shared it with can.",
+    "SHARE.GONE":"This post is no longer available.",
+    "SHARE.UNREAD":"This post could not be loaded.",
+    "SHARE.UNFOLLOWED":"You unfollowed $NAME.",
+    "SHARE.UNFOLLOWED.SHOW":"Show this post",
+
+    // post-page
+    "POSTPAGE.BACK":"Back",
+    "POSTPAGE.COPY":"Copy link",
+    "POSTPAGE.COPIED":"Link copied",
+
+    // profile-page
+    "PROFILEPAGE.POSTS":"Posts",
+    "PROFILEPAGE.NONE":"No posts you can see yet.",
+    "PROFILEPAGE.EDIT":"Edit profile",
+    "PROFILEPAGE.UNFOLLOWED":"You unfollowed $NAME.",
+
+    "SOCIAL.BLOCK.CONFIRM":"Block $USER?",
+    "SOCIAL.BLOCK.CONFIRM.BODY":"They lose access to what you've shared with them, and they're removed from your groups. Unblocking won't put them back."
 }

@@ -44,11 +44,11 @@
                             <div v-if="hasThread(entry)" class="feed-thread">
                                     <div v-for="unit in folded.shown" :key="unit.key" :data-unit="unit.key" class="feed-post" :class="{'feed-post--hidden': unit.hidden, 'feed-post--reply': unit.row.indent > 1}" v-bind:style="{ marginLeft: threadIndent(unit.row) }">
                                         <div v-if="unit.hidden" class="post-content pg-note">{{ translate("NEWSFEED.HIDDEN.BLOCKED") }}</div>
-                                        <PostHeader v-if="!unit.hidden" :row="unit.row" @profile="$emit('profile', $event)" @friend="$emit('friend', $event, unit.row)" @menu="$emit('post-menu', $event, unit.row)"></PostHeader>
+                                        <PostHeader v-if="!unit.hidden" :row="unit.row" :fullDate="fullDate && unit.index == 0" @profile="$emit('profile', $event)" @friend="$emit('friend', $event, unit.row)" @open-post="$emit('open-post', $event)" @menu="$emit('post-menu', $event, unit.row)"></PostHeader>
                                         <PostText v-if="!unit.hidden && unit.row.name.length > 0" :text="unit.row.name"></PostText>
                                         <PostMedia v-if="unit.media" :media="unit.media.mediaList" @view-media="$emit('view-media', unit.media.mediaList, $event)"></PostMedia>
                                         <div v-if="unit.reply" class="feed-actions">
-                                            <button type="button" class="pg-btn pg-btn--quiet feed-action" :data-root-reply="unit.index == 0 && !displaySharingItem(entry) ? '' : null" @click="$emit('reply', $event, unit.row)">
+                                            <button v-if="unit.reply" type="button" class="pg-btn pg-btn--quiet feed-action" :data-root-reply="unit.index == 0 && !displaySharingItem(entry) ? '' : null" @click="$emit('reply', $event, unit.row)">
                                                 <svg class="inline-svg" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M1792 1120q0 166-127 451-3 7-10.5 24t-13.5 30-13 22q-12 17-28 17-15 0-23.5-10t-8.5-25q0-9 2.5-26.5t2.5-23.5q5-68 5-123 0-101-17.5-181t-48.5-138.5-80-101-105.5-69.5-133-42.5-154-21.5-175.5-6h-224v256q0 26-19 45t-45 19-45-19l-512-512q-19-19-19-45t19-45l512-512q19-19 45-19t45 19 19 45v256h224q713 0 875 403 53 134 53 333z"/></svg>
                                                 Reply
                                             </button>
@@ -93,9 +93,14 @@ module.exports = {
     mixins: [i18n, fileIcon],
     props: {
         entry: {type: Array, required: true},
-        tileBudget: {type: Object, required: true},
+        // needed for a shared file, which only the feed's own list draws
+        tileBudget: {type: Object, default: null},
+        // every comment and reply unfolded, on the post's own page
+        expanded: {type: Boolean, default: false},
+        // the full date in the post's line, on its own page; its comments keep the short one
+        fullDate: {type: Boolean, default: false},
     },
-    emits: ['profile', 'friend', 'post-menu', 'reply', 'view-media', 'view', 'view-folder', 'open-tile', 'join-chat', 'open-chat'],
+    emits: ['profile', 'friend', 'open-post', 'post-menu', 'reply', 'view-media', 'view', 'view-folder', 'open-tile', 'join-chat', 'open-chat'],
     computed: {
         ...Vuex.mapState([
             'context',
@@ -112,6 +117,8 @@ module.exports = {
         },
         // what of it shows, by what the member has opened and what they have just written
         folded: function() {
+            if (this.expanded)
+                return {shown: this.threadUnits, moreCount: 0, repliesHidden: {}};
             let state = {thread: fold.openThreads.has(this.entry[0].link), comments: fold.openComments};
             return fold.fold(this.threadUnits, state, fold.pinned(this.threadUnits, this.context.username));
         },
@@ -171,9 +178,134 @@ module.exports = {
         },
     },
 }
+
 </script>
 
 <style>
+.feed-card {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 16px 18px;
+	color: var(--color);
+	background-color: var(--bg);
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-container);
+	box-shadow: var(--pg-shadow);
+}
+
+.feed-thread {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+/* inline with the words, but the height of something to tap; the margin gives the extra back */
+.feed-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 32px;
+	margin: -6px 0;
+	color: var(--pg-link);
+	cursor: pointer;
+	overflow-wrap: anywhere;
+}
+
+/* a long file name takes two lines, with the whole of it on hover, as the shared view keeps
+   its names to one; a tap opens the file, so it has nothing to expand */
+.feed-link__name {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+}
+
+/* hover only where something can hover: on a touch screen it sticks after the tap */
+@media (hover: hover) {
+	.feed-link:hover {
+		text-decoration: underline;
+	}
+
+	.feed-action:not(:disabled):hover {
+		color: var(--color);
+	}
+}
+
+.feed-post {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+/* a reply hangs off a thread line, as well as its indent */
+.feed-post--reply {
+	padding-left: 12px;
+	border-left: 2px solid var(--border-color);
+}
+
+.feed-preview {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+/* the picture's own box, so a mark can sit in its corner rather than in the row's */
+.feed-preview__frame {
+	position: relative;
+	display: flex;
+}
+
+.feed-preview__thumb {
+	max-width: 100%;
+	max-height: 240px;
+	border-radius: var(--radius-field);
+	cursor: pointer;
+}
+
+/* where the drive's grid puts it, at the same size */
+.feed-mark {
+	position: absolute;
+	top: 8px;
+	right: 8px;
+	width: 26px;
+	height: 26px;
+}
+
+.feed-card .card__icon {
+	width: 64px;
+	height: 64px;
+	color: var(--pg-muted);
+	cursor: pointer;
+}
+
+.feed-actions {
+	display: flex;
+	gap: 6px;
+}
+
+.feed-action {
+	gap: 6px;
+	margin-left: -12px;
+	color: var(--pg-muted);
+}
+
+.feed-action + .feed-action {
+	margin-left: 0;
+}
+
+@media (max-width: 600px) {
+	.feed-card {
+		padding: 14px;
+	}
+}
+
+.inline-svg {
+	height: 16px;
+	width: 16px;
+	fill: currentColor;
+}
+
 /* how many comments the thread has, beside the post's Reply: words, not a control */
 .feed-actions .feed-count {
 	align-self: center;

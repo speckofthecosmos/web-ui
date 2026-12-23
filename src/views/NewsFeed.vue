@@ -9,7 +9,7 @@
 
 	<!-- the account bar carries the view's name and the account, nothing else: what the
 	     view itself offers goes in a bar of its own under it, as the drive's does -->
-	<div class="newsfeed-bar">
+	<div v-show="feedPage == null" class="newsfeed-bar">
             <button type="button" :disabled="showSpinner" class="pg-btn pg-btn--quiet" @click="refresh()" aria-label="Refresh">
                 <i v-if="showSpinner" aria-hidden="true">
                     <svg class="refresh-icon imageRotate" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path d="M1639 1056q0 5-1 7-64 268-268 434.5t-478 166.5q-146 0-282.5-55t-243.5-157l-129 129q-19 19-45 19t-45-19-19-45v-448q0-26 19-45t45-19h448q26 0 45 19t19 45-19 45l-137 137q71 66 161 102t187 36q134 0 250-65t186-179q11-17 53-117 8-23 30-23h192q13 0 22.5 9.5t9.5 22.5zm25-800v448q0 26-19 45t-45 19h-448q-26 0-45-19t-19-45 19-45l138-138q-148-137-349-137-134 0-250 65t-186 179q-11 17-53 117-8 23-30 23h-199q-13 0-22.5-9.5t-9.5-22.5v-7q65-268 270-434.5t480-166.5q146 0 284 55.5t245 156.5l130-129q19-19 45-19t45 19 19 45z" fill="currentColor"/></svg>
@@ -32,16 +32,16 @@
         </transition>
 
         <!-- a first load that failed: as it was before the placeholders -->
-        <section v-if="firstPageShown && buildingFeed" class="pg-empty">
+        <section v-if="firstPageShown && buildingFeed && feedPage == null" class="pg-empty">
             <span class="pg-empty__mark" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h10M7 17h6"/></svg>
             </span>
             <h2>{{ translate("NEWSFEED.BUILDING") }}</h2>
             <p>{{ translate("NEWSFEED.MINUTE") }}</p>
         </section>
-    <main v-if="!firstPageShown || !buildingFeed" class="newsfeed__container">
+    <main v-if="!firstPageShown || !buildingFeed || feedPage != null" class="newsfeed__container">
             <!-- until the first page is shown: three cards' shapes where the cards will be -->
-            <section v-if="showPlaceholders" class="feed-skeletons">
+            <section v-if="showPlaceholders && feedPage == null" class="feed-skeletons">
                 <p v-if="buildingFeed" class="pg-note">{{ translate("NEWSFEED.BUILDING") }}</p>
                 <span class="feed-skeletons__status" role="status">{{ translate("NEWSFEED.LOADING") }}</span>
                 <div v-for="n in 3" :key="n" class="feed-card feed-skeleton" aria-hidden="true">
@@ -54,7 +54,7 @@
                 </div>
             </section>
             <Spinner v-if="showSpinner && !showPlaceholders"></Spinner>
-            <div v-if="!buildingFeed" @click="closeMenus($event)" class="newsfeed__column">
+            <div v-if="!buildingFeed || feedPage != null" @click="closeMenus($event)" class="newsfeed__column">
                 <AppInstall
                     v-if="showAppInstallation"
                     v-on:hide-app-installation="closeAppInstallation"
@@ -67,7 +67,7 @@
                     :templateInstanceChatId="templateInstanceChatId">
                 </AppInstall>
                 <SocialPost
-                    v-if="showSocialPostForm"
+                    v-if="showSocialPostForm && socialFeed != null"
                     :closeSocialPostForm="closeSocialPostForm"
                     :socialFeed="socialFeed"
                     :showMessage="showMessage"
@@ -84,11 +84,6 @@
                     :hideGalleryTitle="true"
                     :context="context">
                 </Gallery>
-                <ViewProfile
-                    v-if="showProfileViewForm"
-                    v-on:hide-profile-view="showProfileViewForm = false"
-                    :profile="profile">
-                </ViewProfile>
                 <Confirm
                     v-if="showConfirm"
                     v-on:hide-confirm="showConfirm = false"
@@ -118,7 +113,7 @@
                     <li id='open-in-app' v-for="app in availableApps" tabindex="0" v-on:keyup.enter="appOpen($event, app.name, app.path, app.file)" v-on:click="appOpen($event, app.name, app.path, app.file)">{{app.contextMenuText}}</li>
                 </ul>
                 <div id="scroll-area">
-                    <section v-if="firstPageShown && data.length==0" class="pg-empty">
+                    <section v-if="firstPageShown && data.length==0 && feedPage == null" class="pg-empty">
                         <span class="pg-empty__mark" aria-hidden="true">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h10M7 17h6"/></svg>
                         </span>
@@ -133,6 +128,13 @@
                         <li tabindex="0" @keyup.enter="sendFriendRequest(currentRow)" @click="sendFriendRequest(currentRow)">{{ translate("NEWSFEED.FRIEND") }}</li>
                     </ul>
 
+                    <!-- a post's own page or a member's, over the list, which stays as it is under it -->
+                    <PostPage v-if="feedPage != null && feedPage.kind == 'post'" :key="feedPage.path" :path="feedPage.path"
+                        :change="lastChange" @friend="displayFriendMenu" @post-menu="displayEditMenu" @reply="addComment"></PostPage>
+                    <ProfilePage v-if="feedPage != null && feedPage.kind == 'profile'" :key="feedPage.name" :name="feedPage.name"
+                        :change="lastChange" @friend="displayFriendMenu" @post-menu="displayEditMenu" @reply="addComment"></ProfilePage>
+
+                    <div v-show="feedPage == null">
                     <!-- posts the quiet check held back; the holder has no height, so the list
                          does not move as the pill comes and goes -->
                     <div class="feed-new-posts__holder">
@@ -144,12 +146,13 @@
                         <div v-for="entry in blocks" :key="entry[0].link || 'end'" class="feed__entry">
                             <p v-if="entry[0].isLastEntry" class="pg-note feed__end">{{ translate("NEWSFEED.END") }}</p>
                             <FeedCard v-if="!entry[0].isLastEntry" :entry="entry" :tileBudget="tileBudget"
-                                @profile="displayProfile" @friend="displayFriendMenu" @post-menu="displayEditMenu" @reply="addComment" @view-media="viewMediaList"
+                                @profile="openProfile" @friend="displayFriendMenu" @open-post="openPost($event.link)" @post-menu="displayEditMenu" @reply="addComment" @view-media="viewMediaList"
                                 @view="view" @view-folder="viewFolder" @open-tile="openTile" @join-chat="joinConversation" @open-chat="openConversation"></FeedCard>
                         </div>
                     </div>
                     <div v-if="hasLoadedInitialResults && !noMoreResults" class="feed__more">
                         <button :disabled="requestingMoreResults" type="button" class="pg-btn" v-on:click="requestMoreResults()">{{ translate("NEWSFEED.MORE") }}</button>
+                    </div>
                     </div>
                 </div>
             </div>
@@ -165,15 +168,18 @@ const AppInstall = require("../components/sandbox/AppInstall.vue");
 const Confirm = require("../components/confirm/Confirm.vue");
 const SocialPost = require("../components/social/SocialPost.vue");
 const FeedCard = require("../components/social/FeedCard.vue");
+const PostPage = require("../components/social/PostPage.vue");
+const ProfilePage = require("../components/social/ProfilePage.vue");
 const KeyboardHelp = require("../components/social/KeyboardHelp.vue");
 const pullRefresh = require("../components/social/pull-refresh.js");
 const rules = require("../components/social/feed-rules.js");
+const feedBlocks = require("../components/social/feed-blocks.js");
+const postThread = require("../components/social/post-thread.js");
 const feedMerge = require("../components/social/feed-merge.js");
 const { altsOf, altFor } = require("../components/social/alt-marker.js");
 const TileBudget = require("../components/social/tile-budget.js");
 const FolderPicker = require('../components/picker/FolderPicker.vue');
 const Gallery = require("../components/drive/DriveGallery.vue");
-const ViewProfile = require("../components/profile/ViewProfile.vue");
 const AppSandbox = require("../components/sandbox/AppSandbox.vue");
 const Spinner = require("../components/spinner/Spinner.vue");
 const i18n = require("../i18n/index.js");
@@ -187,10 +193,11 @@ module.exports = {
     components: {
 		SocialPost,
 		FeedCard,
+		PostPage,
+		ProfilePage,
 		KeyboardHelp,
 		FolderPicker,
 		Gallery,
-		ViewProfile,
 		AppButton,
 		AppSandbox,
 		AppHeader,
@@ -223,17 +230,13 @@ module.exports = {
             // when the timer's quiet refresh still in flight began, or null
             quietRefreshSince: null,
             noMoreResults: false,
-            showProfileViewForm:false,
-            profile: {
-                firstName: "",
-                lastName: "",
-                biography: "",
-                primaryPhone: "",
-                primaryEmail: "",
-                profileImage: "",
-                status: "",
-                webRoot: ""
-            },
+            // the last thing the member did through the composer or a post's menu, for a page
+            // over the feed to read its posts again: {action, path}, a new object each time; and
+            // the end of a refresh, {action: 'refresh', path: null}
+            lastChange: null,
+            // posts and comments made since the view opened, {path, socialPost, file}: the page of
+            // the post they answer shows them before the feed has read them
+            justPosted: [],
             showSocialPostForm: false,
             socialPostAction: '',
             currentSocialPostEntry: null,
@@ -287,14 +290,31 @@ module.exports = {
     },
     props: [],
 	mixins:[routerMixins, mixins, i18n, fileIcon, errors],
+    // what the feed offers its cards and the pages over it, however deep they sit
+    provide: function() {
+        return {
+            feedHost: {
+                loadThread: (file, path, withComments) => this.loadThread(file, path, withComments),
+                openPost: path => this.openPost(path),
+                openProfile: name => this.openProfile(name),
+                viewMedia: (mediaList, index) => this.viewMediaList(mediaList, index),
+                feedItems: () => this.feedItems(),
+                openUnfollowedPost: (owner, path) => this.openUnfollowedPost(owner, path),
+            },
+        };
+    },
   	created: function() {
         let that = this;
         // friends, followers and groups: the post dialog matches a post's audience against them, and a
         // page restored straight into the feed has not read them yet
         this.$store.dispatch("updateSocial");
         this.entryTree = new this.Tree(this);
+        // a page can ask for the feed's list before the feed has been read
+        this.feedRead = new Promise((resolve, reject) => { this.feedReadEnds = {resolve, reject}; });
+        this.feedRead.catch(() => {});
         this.retryOnConflict(() => this.context.getSocialFeed()).thenApply(function(socialFeed) {
                 that.socialFeed = socialFeed;
+                that.feedReadEnds.resolve();
                 that.messenger = new peergos.shared.messaging.Messenger(that.context);
                 that.showSpinner = true;
                 that.pageEndIndex = that.socialFeed.getLastSeenIndex();
@@ -324,6 +344,7 @@ module.exports = {
                     that.firstPageShown = true;
                 });
             }).exceptionally(function(throwable) {
+                that.feedReadEnds.reject(throwable);
                 that.showMessage(throwable.getMessage());
                 that.showSpinner = false;
                 that.firstPageShown = true;
@@ -376,37 +397,39 @@ module.exports = {
             // TODO put this in vuex store
             this.socialFeed = updated;
         },
-        displayProfile: function(username){
-            this.showSpinner = true;
-            let that = this;
-            let context = this.context;
-            peergos.shared.user.ProfilePaths.getProfile(username, context).thenApply(profile => {
-                var base64Image = "";
-                if (profile.profilePhoto.isPresent()) {
-                    var str = "";
-                    let data = profile.profilePhoto.get();
-                    for (let i = 0; i < data.length; i++) {
-                        str = str + String.fromCharCode(data[i] & 0xff);
-                    }
-                    if (data.byteLength > 0) {
-                        base64Image = "data:image/png;base64," + window.btoa(str);
-                    }
-                }
-                that.profile = {
-                    firstName: profile.firstName.isPresent() ? profile.firstName.get() : "",
-                    lastName: profile.lastName.isPresent() ? profile.lastName.get() : "",
-                    biography: profile.bio.isPresent() ? profile.bio.get() : "",
-                    primaryPhone: profile.phone.isPresent() ? profile.phone.get() : "",
-                    primaryEmail: profile.email.isPresent() ? profile.email.get() : "",
-                    profileImage: base64Image,
-                    status: profile.status.isPresent() ? profile.status.get() : "",
-                    webRoot: profile.webRoot.isPresent() ? profile.webRoot.get() : ""
-                };
-                that.showSpinner = false;
-                that.showProfileViewForm = true;
-            }).exceptionally(function(throwable) {
-                console.log('unable to get profile for user:' + username);
-            });
+        // a post's own page, and a member's, each at an address of its own
+        openPost: function(path) {
+            this.updateHistory("Post", this.getPath, {post: this.toPathKey(path)});
+        },
+        openProfile: function(name) {
+            this.updateHistory("Profile", this.getPath, {name: name});
+        },
+        // the post in file as the rows a card draws, or null: read by itself, so a refresh of
+        // the feed can run meanwhile
+        loadThread: function(file, path, withComments) {
+            return postThread.loadThread({
+                context: this.context,
+                isBlocked: name => this.isBlockedUser(name),
+                knownComments: parentPath => this.knownComments(parentPath),
+                rows: entries => this.populateTimeline(entries),
+            }, file, path, withComments);
+        },
+        // comments on the post that the feed has read or the member has just made: the post
+        // itself lists a comment only once its author's own feed has taken it in
+        knownComments: function(parentPath) {
+            let onIt = socialPost => socialPost != null && socialPost.parent.ref != null
+                && this.toPathKey(socialPost.parent.ref.path) === parentPath;
+            return this.timeline.filter(row => onIt(row.socialPost))
+                .map(row => ({path: this.toPathKey(row.link), socialPost: row.socialPost, file: row.file}))
+                .concat(this.justPosted.filter(c => onIt(c.socialPost)));
+        },
+        // everything shared with the member, as their own feed keeps it, newest first
+        feedItems: function() {
+            return this.feedRead.then(() => new Promise((resolve, reject) => {
+                this.socialFeed.getShared(0, this.socialFeed.getFeedSize(), this.context.crypto, this.context.network)
+                    .thenApply(items => { resolve(items.toArray([]).slice().reverse()); return null; })
+                    .exceptionally(t => { reject(t); return null; });
+            }));
         },
         addNewPost: function() {
             this.showSocialPostForm = false;
@@ -432,7 +455,7 @@ module.exports = {
             let target = e.target;
             if (target instanceof Element && (target.closest("input, textarea, select") != null || target.isContentEditable))
                 return;
-            if (this.buildingFeed || this.overlayOpen())
+            if (this.feedPage != null || this.buildingFeed || this.overlayOpen())
                 return;
             if (e.key === "n")
                 this.addNewPost();
@@ -472,7 +495,7 @@ module.exports = {
                 button.click();
         },
         canPull: function() {
-            return this.firstPageShown && ! this.buildingFeed && this.socialFeed != null && ! this.pullSpinning && ! this.overlayOpen();
+            return this.feedPage == null && this.firstPageShown && ! this.buildingFeed && this.socialFeed != null && ! this.pullSpinning && ! this.overlayOpen();
         },
         // far enough: spin while a quiet refresh runs, then put what it found straight in, as
         // the list is at its top; short of it, the circle goes back up and nothing happens
@@ -489,7 +512,7 @@ module.exports = {
                 this.pullSpinning = false;
                 if (result === "gave up")
                     this.showMessage(this.translate("NEWSFEED.PULL.FAILED"));
-                else
+                else if (this.feedPage == null) // else they wait under the pill
                     this.showNewPosts();
             }, e => {
                 this.pullSpinning = false;
@@ -511,8 +534,12 @@ module.exports = {
                     this.data[index].socialPost = newSocialPost;
                     this.data[index].status = newSocialPost.previousVersions.toArray([]).length > 0 ? "[" + this.translate("NEWSFEED.EDITED") + "]" : "";
                 }
+                this.lastChange = {action: 'edit', path: this.toPathKey(originalPath)};
             } else {
                 if (newSocialPost != null) {
+                    let path = this.toPathKey(newPath);
+                    this.justPosted.push({path: path, socialPost: newSocialPost, file: newFile});
+                    this.lastChange = {action: newSocialPost.parent.ref != null ? 'reply' : 'add', path: path};
                     this.refresh();
                 }
             }
@@ -594,31 +621,22 @@ module.exports = {
             this.focusMenu('friendMenu');
 	    event.stopPropagation();
         },
+        // a deleted post or comment goes at once, with its pictures and every comment under it
         removeItemFromDisplay: function(entry) {
-            let index = this.data.findIndex(v => v.link === entry.link);
-            if (index > -1) {
-                this.data.splice(index, 1);
-                if (entry.socialPost != null) {
-                    let references = entry.socialPost.references().toArray([]);
-                    if (references.length > 0) {
-                        for(var j = 0 ; j < references.length; j++) {
-                            let refPath = references[j].path;
-                            let refIndex = this.data.findIndex(v => v.link === refPath);
-                            if (refIndex > -1) {
-                                this.data.splice(refIndex, 1);
-                            }
-                        }
-                    }
-                }
-                var i = index;
-                for(;i < this.data.length;) {
-                    if (this.data[i].indent != null && this.data[i].indent > entry.indent){
-                        this.data.splice(index, 1);
-                    } else {
-                        break;
-                    }
-                }
-            }
+            let key = this.toPathKey(entry.link);
+            let without = rows => {
+                let start = rows.findIndex(row => row.link != null && this.toPathKey(row.link) === key);
+                if (start == -1)
+                    return rows;
+                let end = start + 1;
+                while (end < rows.length && (rows[end].isMedia || rows[end].indent > rows[start].indent))
+                    end++;
+                return rows.slice(0, start).concat(rows.slice(end));
+            };
+            this.data = without(this.data);
+            this.timeline = without(this.timeline);
+            this.justPosted = this.justPosted.filter(p => p.path !== key);
+            this.lastChange = {action: 'delete', path: key};
         },
         confirmDeletePost: function(message, deletePostFunction, cancelFunction) {
             this.confirm_message= message;
@@ -1514,7 +1532,8 @@ module.exports = {
                         }
                         if (data.byteLength > 0) {
                             timelineEntries.forEach( entry => {
-                                entry.sharerThumbnail = "data:image/png;base64," + window.btoa(str);
+                                // through the reactive row, so a card already drawn shows it
+                                Vue.reactive(entry).sharerThumbnail = "data:image/png;base64," + window.btoa(str);
                                 that.sharerThumbnailCache.set(username, entry.sharerThumbnail);
                             });
                         }
@@ -1753,7 +1772,8 @@ module.exports = {
         mergeQuietly: function(fresh) {
             let result = feedMerge.merge(feedMerge.rootsOf(this.data), fresh, this.held);
             let last = this.data[this.data.length - 1];
-            let anchor = this.firstCardOnScreen();
+            // under a page the list is not on screen; its place is kept by the feedPage watch
+            let anchor = this.feedPage == null ? this.firstCardOnScreen() : null;
             this.timeline = fresh;
             this.held = result.held;
             this.newCount = result.newCount;
@@ -1762,7 +1782,7 @@ module.exports = {
         },
         // the first card whose top is at or below the top of the window, and where it is
         firstCardOnScreen: function() {
-            for (let card of this.$el.querySelectorAll("#feed .feed-card")) {
+            for (let card of this.$el.querySelectorAll("#feed .feed-card[data-entry-link]")) {
                 let top = card.getBoundingClientRect().top;
                 if (top >= 0)
                     return {link: card.getAttribute("data-entry-link"), top: top};
@@ -1771,9 +1791,9 @@ module.exports = {
         },
         // back where it was, where the browser's own scroll anchoring has not already put it
         holdStill: function(anchor) {
-            if (anchor == null)
+            if (anchor == null || this.feedPage != null)
                 return;
-            let card = [...this.$el.querySelectorAll("#feed .feed-card")].find(c => c.getAttribute("data-entry-link") === anchor.link);
+            let card = [...this.$el.querySelectorAll("#feed .feed-card[data-entry-link]")].find(c => c.getAttribute("data-entry-link") === anchor.link);
             if (card == null)
                 return;
             let moved = card.getBoundingClientRect().top - anchor.top;
@@ -1879,6 +1899,7 @@ module.exports = {
                         that.showSpinner = false;
                     else
                         that.quietRefreshSince = null;
+                    that.lastChange = {action: 'refresh', path: null};
                 }
                 settle();
             };
@@ -1906,17 +1927,30 @@ module.exports = {
                     }).exceptionally(fail);
                 }).exceptionally(fail);
             }).exceptionally(function(throwable) {
-                // as before for a refresh the member asked for, which leaves this to the spinner
-                if (quietly)
-                    fail(throwable);
-                else
-                    settle();
+                fail(throwable);
                 return null;
             });
             return run.promise;
         },
+        // Promise of the file of one post by someone unfollowed, or null
+        openUnfollowedPost: function(owner, path) {
+            return require("../mixins/share/unfollowed-post.js").openUnfollowedPost({context: this.context, feedItems: () => this.feedItems()}, owner, path);
+        },
     },
     watch: {
+        // a page opened over the list, or left again: the list keeps its place, the first card
+        // on screen where it was even if a quiet refresh has changed what is above it
+        feedPage(page, previous) {
+            this.closeMenus(null);
+            if (previous == null && page != null)
+                this.listPlace = {y: window.scrollY, anchor: this.firstCardOnScreen()};
+            let place = page == null ? this.listPlace : null;
+            this.$nextTick(() => {
+                window.scrollTo({top: place == null ? 0 : place.y, left: 0, behavior: "instant"});
+                if (place != null)
+                    this.holdStill(place.anchor);
+            });
+        },
         // The app's service worker refuses a navigation it cannot place while a tile of
         // that app runs, which an app moving between its own pages would hit.
         openSandboxTileKey(key, previous) {
@@ -1932,6 +1966,7 @@ module.exports = {
 		    'usageBytes',
             'context',
             'socialData',
+            'feedPage',
             'path',
             "sandboxedApps",
 		]),
@@ -1964,49 +1999,8 @@ module.exports = {
 	    return {groupsNameToUid: this.socialData.groupsNameToUid, groupsUidToName: this.socialData.groupsUidToName};
 	},
     	blocks: function() {
-            if (this.data == null || this.data.length == 0) {
-                return [];
-            }
-            let blocks = [];
-            let thread = [];
-            let associatedMedia = {isMedia: true, mediaList: []};
-            this.data.forEach(timelineEntry => {
-                let isSharedItem = !timelineEntry.isMedia && timelineEntry.entry == null && timelineEntry.socialPost == null;
-                if (isSharedItem || timelineEntry.isLastEntry) {
-                    if (thread.length > 0) {
-                        thread.push(associatedMedia);
-                        blocks.push(thread);
-                        thread = [];
-                    }
-                    thread.push(timelineEntry);
-                    associatedMedia = {isMedia: true, mediaList: []};
-                } else {
-                    if (!timelineEntry.isMedia) {
-                        if (timelineEntry.indent == 1 && thread.length > 0) {
-                            thread.push(associatedMedia);
-                            blocks.push(thread);
-                            thread = [];
-                            associatedMedia = {isMedia: true, mediaList: []};
-                            thread.push(timelineEntry);
-                        } else {
-                            if (associatedMedia.mediaList.length > 0) {
-                                thread.push(associatedMedia);
-                                associatedMedia = {isMedia: true, mediaList: []};
-                            }
-                            thread.push(timelineEntry);
-                        }
-                    } else {
-                        associatedMedia.indent = timelineEntry.indent;
-                        associatedMedia.mediaList.push(timelineEntry);
-                    }
-                }
-            });
-            if (thread.length > 0) {
-                thread.push(associatedMedia);
-                blocks.push(thread);
-            }
-            return blocks;
-        }
+            return feedBlocks.blocks(this.data);
+        },
     }
 }
 </script>
@@ -2107,238 +2101,6 @@ module.exports = {
 @media (prefers-reduced-motion: reduce) {
 	.feed-new-posts-enter-active {
 		transition: none;
-	}
-}
-
-.feed-card {
-	display: flex;
-	flex-direction: column;
-	gap: 12px;
-	padding: 16px 18px;
-	color: var(--color);
-	background-color: var(--bg);
-	border: 1px solid var(--border-color);
-	border-radius: var(--radius-container);
-	box-shadow: var(--pg-shadow);
-}
-
-.feed-thread {
-	display: flex;
-	flex-direction: column;
-	gap: 12px;
-}
-
-/* who, what and when: the avatar, then the words, which wrap on a phone under themselves
-   rather than under the avatar, then the post's menu at the end of the line */
-.feed-meta {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	font-size: var(--text-small);
-	color: var(--pg-muted);
-}
-
-.feed-meta--wrap {
-	flex-wrap: wrap;
-	gap: 6px 8px;
-}
-
-.feed-meta__text {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	gap: 2px 6px;
-	flex: 1 1 auto;
-	min-width: 0;
-}
-
-.feed-avatar-link {
-	display: inline-flex;
-	align-items: center;
-	gap: 8px;
-	color: var(--color);
-	cursor: pointer;
-	text-decoration: none;
-}
-
-.feed-avatar {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	flex: none;
-	width: 32px;
-	height: 32px;
-	border-radius: 50%;
-	font-size: 14px;
-	font-weight: var(--bold);
-	color: var(--pg-on-ok);
-	background-color: var(--pg-tint-ok);
-}
-
-.feed-author {
-	font-weight: var(--bold);
-	color: var(--color);
-}
-
-/* inline with the words, but the height of something to tap; the margin gives the extra back */
-.feed-link {
-	display: inline-flex;
-	align-items: center;
-	min-height: 32px;
-	margin: -6px 0;
-	color: var(--pg-link);
-	cursor: pointer;
-	overflow-wrap: anywhere;
-}
-
-/* a long file name takes two lines, with the whole of it on hover, as the shared view keeps
-   its names to one; a tap opens the file, so it has nothing to expand */
-.feed-link__name {
-	display: -webkit-box;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
-	overflow: hidden;
-	overflow-wrap: anywhere;
-}
-
-/* hover only where something can hover: on a touch screen it sticks after the tap */
-@media (hover: hover) {
-	.feed-link:hover {
-		text-decoration: underline;
-	}
-
-	.feed-post__more:hover {
-		background-color: var(--pg-surface-2);
-		color: var(--color);
-	}
-
-	.feed-action:not(:disabled):hover {
-		color: var(--color);
-	}
-}
-
-/* the menu of one's own post: a control a finger and a keyboard can use, where the old one
-   was a 16px icon a click alone reached */
-.feed-post__more {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	flex: none;
-	width: 36px;
-	height: 36px;
-	margin: -6px -6px -6px 0;
-	padding: 0;
-	border: 0;
-	border-radius: 50%;
-	background-color: transparent;
-	color: var(--pg-muted);
-	cursor: pointer;
-}
-
-.feed-post__more:focus-visible {
-	outline: 2px solid var(--pg-focus);
-	outline-offset: 2px;
-}
-
-.feed-post__more svg {
-	width: 18px;
-	height: 18px;
-}
-
-.feed-post {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-}
-
-/* a reply hangs off a thread line, as well as its indent */
-.feed-post--reply {
-	padding-left: 12px;
-	border-left: 2px solid var(--border-color);
-}
-
-.post-content {
-	margin: 0;
-	white-space: pre-wrap;
-	font-size: 15px;
-	line-height: 1.5;
-	overflow-wrap: anywhere;
-}
-
-.feed-preview {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-}
-
-/* the picture's own box, so a mark can sit in its corner rather than in the row's */
-.feed-preview__frame {
-	position: relative;
-	display: flex;
-}
-
-.feed-preview__thumb {
-	max-width: 100%;
-	max-height: 240px;
-	border-radius: var(--radius-field);
-	cursor: pointer;
-}
-
-.feed-media {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
-}
-
-.feed-media__item {
-	position: relative;
-}
-
-/* where the drive's grid puts it, at the same size */
-.feed-mark {
-	position: absolute;
-	top: 8px;
-	right: 8px;
-	width: 26px;
-	height: 26px;
-}
-
-.feed-media__item img {
-	display: block;
-	max-width: 160px;
-	max-height: 160px;
-	border-radius: var(--radius-field);
-	cursor: pointer;
-}
-
-.newsfeed-view .card__icon {
-	width: 64px;
-	height: 64px;
-	color: var(--pg-muted);
-	cursor: pointer;
-}
-
-.feed-actions {
-	display: flex;
-	gap: 6px;
-}
-
-.feed-action {
-	gap: 6px;
-	margin-left: -12px;
-	color: var(--pg-muted);
-}
-
-.newsfeed-view .profile-thumbnail {
-	width: 32px;
-	height: 32px;
-	border-radius: 50%;
-	object-fit: cover;
-}
-
-@media (max-width: 600px) {
-	.feed-card {
-		padding: 14px;
 	}
 }
 
@@ -2525,12 +2287,6 @@ module.exports = {
 .refresh-icon {
     height: 20px;
     width: 20px;
-}
-
-.inline-svg {
-    height: 16px;
-    width: 16px;
-    fill: currentColor;
 }
 
 </style>

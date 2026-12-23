@@ -137,6 +137,7 @@
 
 <script>
 const callbacks = require("../mixins/callbacks/index.js");
+const feedPage = require("./social/feed-page.js");
 const AppIcon = require("AppIcon.vue");
 const Toaster = require("./toast/Toaster.vue");
 const localServer = require("../mixins/localserver/index.js");
@@ -643,6 +644,7 @@ module.exports = {
             const that = this;
             const sidebarApps = ["Drive", "NewsFeed", "Social", "Calendar", "AddressBook", "Email", "Launcher", "SharedWith", "Sync", "Mount", "Trash"]
             const inDrive = this.currentView == "Drive";
+            this.$store.commit("SET_FEED_PAGE", this.isSecretLink ? null : feedPage.feedPageOf(app, args));
             // Opened once the drive has listed the folder; before sign-in there is no drive yet.
             const whenListed = function (then) {
                 const view = that.$refs.appView;
@@ -654,6 +656,9 @@ module.exports = {
                     this.$refs.appView.closeApps()
                 } else 
 		    this.$store.commit("CURRENT_VIEW", app);
+	    } else if (feedPage.isFeedPage(app) && ! this.isSecretLink) {
+                // a post or a member, shown over the feed
+		this.$store.commit("CURRENT_VIEW", "NewsFeed");
 	    } else if (sidebarApps.includes(app)) {
 		this.$store.commit("CURRENT_VIEW", app);
 	    } else {

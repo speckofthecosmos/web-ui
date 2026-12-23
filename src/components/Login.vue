@@ -27,6 +27,7 @@
 
 <script>
 const FormPassword = require("./form/FormPassword.vue");
+const feedPage = require("./social/feed-page.js");
 const FormUsername = require("./form/FormUsername.vue");
 const MultiFactorAuth = require("./auth/MultiFactorAuth.vue");
 const routerMixins = require("../mixins/router/index.js");
@@ -281,11 +282,12 @@ module.exports = {
 
             that.$store.commit('SET_CONTEXT', context);
 
+            const props = this.getPropsFromUrl();
+            that.$store.commit('SET_FEED_PAGE', props == null || props.secretLink ? null : feedPage.feedPageOf(props.app, props.args));
             that.$store.commit('CURRENT_VIEW', that.appFromUrl());
 
             that.$store.commit('USER_LOGIN', true);
 
-            const props = this.getPropsFromUrl();
             if (props != null && props.path!= null)
                that.$store.commit('SET_PATH', props.path.split("/").filter(n => n.length > 0));
             if (props != null && props.download != null)
@@ -318,6 +320,9 @@ module.exports = {
 			const props = this.getPropsFromUrl();
 			const app = props == null || props.app == null ? null : props.app;
 			console.log('login app:', app)
+			// a post or a member, shown over the feed
+			if (feedPage.isFeedPage(app))
+				return 'NewsFeed';
 			const driveApps = [null, 'Gallery', 'pdf', 'editor', 'hex', 'markdown', 'markup', 'timeline', 'htmlviewer']
 
 			return driveApps.includes(app)

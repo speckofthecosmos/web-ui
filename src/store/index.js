@@ -13,6 +13,8 @@ module.exports = Vuex.createStore({
 		// whether the primary input can hover, which is not the same question as the width
 		coarsePointer: window.matchMedia != null && window.matchMedia("(hover: none)").matches,
 		currentView: null,
+		// the page over the feed: null, {kind: 'post', path} or {kind: 'profile', name}
+		feedPage: null,
 		isDark: false,
 		isSidebarOpen: false,
 		showModal: false,
@@ -152,6 +154,9 @@ module.exports = Vuex.createStore({
 		},
 		CURRENT_VIEW(state, payload) {
 			state.currentView = payload;
+		},
+		SET_FEED_PAGE(state, payload) {
+			state.feedPage = payload;
 		},
 
 		// Settings

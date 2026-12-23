@@ -197,6 +197,24 @@ module.exports = {
 </script>
 
 <style>
+.feed-media {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.feed-media__item {
+	position: relative;
+}
+
+.feed-media__item img {
+	display: block;
+	max-width: 160px;
+	max-height: 160px;
+	border-radius: var(--radius-field);
+	cursor: pointer;
+}
+
 /* the pictures fill the post's column as one box: rounded at its corners, 6px between tiles */
 .feed-media.feed-media--grid {
 	display: grid;

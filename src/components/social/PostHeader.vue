@@ -1,26 +1,26 @@
 <template>
                                                 <div class="feed-meta">
-                                                    <a v-if="row.sharer != context.username && canLoadProfile(row.sharer)" v-on:click="$emit('profile', row.sharer)" class="feed-avatar-link">
+                                                    <a v-if="row.sharer != context.username && canLoadProfile(row.sharer)" v-on:click.stop="$emit('profile', row.sharer)" class="feed-avatar-link">
                                                         <img v-if="row.sharerThumbnail.length > 0" v-bind:src="row.sharerThumbnail" class="profile-thumbnail" alt="">
                                                         <span v-if="row.sharerThumbnail.length == 0" class="feed-avatar" aria-hidden="true">{{ initialOf(row.sharer) }}</span>
                                                     </a>
-                                                    <a v-if="row.sharer == context.username" v-on:click="$emit('profile', row.sharer)" class="feed-avatar-link">
+                                                    <a v-if="row.sharer == context.username" v-on:click.stop="$emit('profile', row.sharer)" class="feed-avatar-link">
                                                         <img v-if="row.sharerThumbnail.length > 0" v-bind:src="row.sharerThumbnail" class="profile-thumbnail" alt="">
                                                         <span v-if="row.sharerThumbnail.length == 0" class="feed-avatar" aria-hidden="true">{{ initialOf(row.sharer) }}</span>
                                                     </a>
                                                     <span class="feed-meta__text">
-                                                    <span v-if="row.sharer != context.username && canLoadProfile(row.sharer)" class="feed-author">
+                                                    <button v-if="row.sharer != context.username && canLoadProfile(row.sharer)" type="button" class="feed-author" @click.stop="$emit('profile', row.sharer)">
                                                         {{ row.sharer }}
-                                                    </span>
+                                                    </button>
                                                     <a
                                                         v-if="row.sharer!= context.username && !canLoadProfile(row.sharer)"
                                                         v-on:click="$emit('friend', $event)"
                                                         class="feed-author feed-link">
                                                         <span>{{ row.sharer }}</span>
                                                     </a>
-                                                    <span v-if="row.sharer == context.username && row.socialPost != null" class="feed-author">{{ row.sharer }}</span>
+                                                    <button v-if="row.sharer == context.username && row.socialPost != null" type="button" class="feed-author" @click.stop="$emit('profile', row.sharer)">{{ row.sharer }}</button>
                                                     <span v-if="row.socialPost != null" class="feed-meta__dot" aria-hidden="true">&middot;</span>
-                                                    <time v-if="row.socialPost != null" class="feed-time" :datetime="created.toISOString()" :title="fullTitle" @click="showFull = ! showFull">{{ showFull ? fullTime(created) : shortTime(created, clock.now) }}</time>
+                                                    <button v-if="row.socialPost != null" type="button" class="feed-time" @click.stop="$emit('open-post', row)"><time :datetime="created.toISOString()" :title="fullTitle">{{ fullDate ? fullTime(created) : shortTime(created, clock.now) }}</time></button>
                                                     <span v-if="row.socialPost == null" class="feed-info">{{ row.info }}</span>
                                                     <span class="feed-status">{{ row.status}}</span>
                                                     </span>
@@ -36,18 +36,18 @@ const rules = require("./feed-rules.js");
 const feedTime = require("./feed-time.js");
 
 /** The line over a post or a comment in the feed: its author's photo or initial, their name
- *  (which offers to send a friend request when they are not one), what they did and when, and
- *  on one's own the button for its menu. */
+ *  (which offers to send a friend request when their profile can't be read), what they did and
+ *  when, and on one's own the button for its menu. The name opens the author's page (profile)
+ *  and the time the post's own (open-post). */
 module.exports = {
     name: 'PostHeader',
     mixins: [i18n],
     props: {
         row: {type: Object, required: true},
+        // the full date in place of the short one, on the post's own page
+        fullDate: {type: Boolean, default: false},
     },
-    emits: ['profile', 'friend', 'menu'],
-    data() {
-        return {showFull: false};
-    },
+    emits: ['profile', 'friend', 'menu', 'open-post'],
     created() {
         feedTime.freshen();
     },
@@ -93,8 +93,123 @@ module.exports = {
 </script>
 
 <style>
-.feed-time {
+/* who, what and when: the avatar, then the words, which wrap on a phone under themselves
+   rather than under the avatar, then the post's menu at the end of the line */
+.feed-meta {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: var(--text-small);
+	color: var(--pg-muted);
+}
+
+.feed-meta--wrap {
+	flex-wrap: wrap;
+	gap: 6px 8px;
+}
+
+.feed-meta__text {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 2px 6px;
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.feed-avatar-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	color: var(--color);
+	cursor: pointer;
+	text-decoration: none;
+}
+
+.feed-avatar {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 32px;
+	height: 32px;
+	border-radius: 50%;
+	font-size: 14px;
+	font-weight: var(--bold);
+	color: var(--pg-on-ok);
+	background-color: var(--pg-tint-ok);
+}
+
+.feed-author {
+	font-weight: var(--bold);
+	color: var(--color);
+}
+
+.feed-meta .profile-thumbnail {
+	width: 32px;
+	height: 32px;
+	border-radius: 50%;
+	object-fit: cover;
+}
+
+/* the menu of one's own post: a control a finger and a keyboard can use, where the old one
+   was a 16px icon a click alone reached */
+.feed-post__more {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 36px;
+	height: 36px;
+	margin: -6px -6px -6px 0;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background-color: transparent;
+	color: var(--pg-muted);
+	cursor: pointer;
+}
+
+.feed-post__more:focus-visible {
+	outline: 2px solid var(--pg-focus);
+	outline-offset: 2px;
+}
+
+.feed-post__more svg {
+	width: 18px;
+	height: 18px;
+}
+
+/* hover only where something can hover: on a touch screen it sticks after the tap */
+@media (hover: hover) {
+	.feed-post__more:hover {
+		background-color: var(--pg-surface-2);
+		color: var(--color);
+	}
+}
+
+/* the name and the time are buttons that read as the words they were */
+.feed-meta button.feed-author,
+.feed-meta .feed-time {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
     cursor: pointer;
+}
+
+.feed-meta button.feed-author {
+    font-weight: var(--bold);
+    color: var(--color);
+}
+
+.feed-meta button.feed-author:focus-visible,
+.feed-meta .feed-time:focus-visible {
+    outline: 2px solid var(--pg-focus);
+    outline-offset: 2px;
 }
 
 /* a finger's 44px, on a phone and on any touch screen; the margins give the extra back, so the

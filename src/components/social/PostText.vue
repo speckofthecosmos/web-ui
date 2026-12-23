@@ -23,6 +23,14 @@ module.exports = {
 </script>
 
 <style>
+.post-content {
+	margin: 0;
+	white-space: pre-wrap;
+	font-size: 15px;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+
 .post-content .post-content__link {
 	color: var(--pg-link);
 	overflow-wrap: anywhere;
