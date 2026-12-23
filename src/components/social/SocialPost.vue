@@ -12,7 +12,14 @@
 					<div v-if="socialPostAction=='add' || socialPostAction=='reply'" class="social-post__media">
 						<button type="button" class="pg-btn" @click="triggerUpload">Upload Media</button>
 						<ul v-if="mediaFilenames.length > 0" class="social-post__files">
-							<li v-for="filename in mediaFilenames">{{filename}}</li>
+							<!-- the label is drawn from data-label, so the row's own text stays the file's name -->
+							<li v-for="(filename, index) in mediaFilenames" :key="filename" class="social-post__file" :class="{'social-post__file--image': isImageAt(index)}">
+								<img v-if="isImageAt(index) && mediaPreviews[index]" class="social-post__preview" :src="mediaPreviews[index]" alt="">
+								<span class="social-post__name">{{filename}}</span>
+								<label v-if="isImageAt(index)" class="social-post__alt" :data-label="translate('NEWSFEED.POST.ALT.LABEL')">
+									<input type="text" class="pg-input" v-model="mediaAlts[index]" maxlength="1000" :aria-label="translate('NEWSFEED.POST.ALT.LABEL')" :placeholder="translate('NEWSFEED.POST.ALT.PLACEHOLDER')">
+								</label>
+							</li>
 						</ul>
 						<input type="file" id="uploadInput" @change="uploadFiles" style="display:none;" multiple accept="audio/*,video/*,image/*" />
 					</div>
@@ -68,6 +75,7 @@ const DialogClose = require("../dialog/DialogClose.vue");
 const helpers = require("../../mixins/storage/index.js");
 const ProgressBar = require("../drive/ProgressBar.vue");
 const Spinner = require("../spinner/Spinner.vue");
+const { makeAltMarker } = require("./alt-marker.js");
 
 module.exports = {
     components: {
@@ -90,6 +98,9 @@ module.exports = {
             thumbnailImage: "",
             mediaFiles: [],
             mediaFilenames: [],
+            // index for index with mediaFiles: an image's description, and its preview's object URL (null if none)
+            mediaAlts: [],
+            mediaPreviews: [],
             dragging: false,
             progressMonitors: [],
             isReady: false,
@@ -190,7 +201,41 @@ module.exports = {
             document.getElementById("social-post-text").focus();
         });
     },
+    beforeUnmount: function() {
+        this.mediaPreviews.forEach(url => {
+            if (url != null) {
+                URL.revokeObjectURL(url);
+            }
+        });
+    },
 	methods: {
+        isImageAt: function(index) {
+            let file = this.mediaFiles[index];
+            return file != null && /^image\//.test(file.type);
+        },
+        // a small picture of an attached image beside its name; none if the browser cannot make one
+        previewOf: function(file) {
+            if (! /^image\//.test(file.type)) {
+                return null;
+            }
+            try {
+                return URL.createObjectURL(file);
+            } catch (e) {
+                console.log("no preview for " + file.name + ": " + e);
+                return null;
+            }
+        },
+        // the last item of a post's body: the descriptions of its pictures, if any is described;
+        // uploaded is index for index with mediaFiles
+        altMarkerItems: function(uploaded) {
+            let map = {};
+            uploaded.forEach((mediaResponse, i) => {
+                let path = mediaResponse.mediaItem.path;
+                map[path.startsWith("/") ? path.substring(1) : path] = this.mediaAlts[i] || "";
+            });
+            let marker = makeAltMarker(map);
+            return marker == null ? [] : [new peergos.shared.display.Text(marker)];
+        },
         checkAvailableSpace: function(fileSize) {
             return Number(this.quotaBytes.toString()) - (Number(this.usageBytes.toString()) + fileSize);
         },
@@ -304,6 +349,8 @@ module.exports = {
             }
             let names = this.mediaFilenames.slice();
             let added = this.mediaFiles.slice();
+            let alts = this.mediaAlts.slice();
+            let previews = this.mediaPreviews.slice();
             files.forEach(file => {
                 let name = this.distinctName(file, names, pasted);
                 if (name != file.name) {
@@ -311,9 +358,13 @@ module.exports = {
                 }
                 names.push(name);
                 added.push(file);
+                alts.push("");
+                previews.push(this.previewOf(file));
             });
             this.mediaFiles = added;
             this.mediaFilenames = names;
+            this.mediaAlts = alts;
+            this.mediaPreviews = previews;
         },
         triggerUpload: function() {
             document.getElementById('uploadInput').click()
@@ -486,6 +537,7 @@ module.exports = {
                     mediaResponseList.forEach( mediaResponse => {
                         bodyItems.push(new peergos.shared.display.Reference(mediaResponse.mediaItem));
                     });
+                    bodyItems = bodyItems.concat(that.altMarkerItems(mediaResponseList));
                     let body = peergos.client.JsUtil.asList(bodyItems);
                     let socialPost = peergos.shared.social.SocialPost.createInitialPost(that.context.username, body, resharingType);
                     that.savePost(socialPost);
@@ -542,6 +594,7 @@ module.exports = {
                         mediaResponseList.forEach( mediaResponse => {
                             postItems.push(new peergos.shared.display.Reference(mediaResponse.mediaItem));
                         });
+                        postItems = postItems.concat(that.altMarkerItems(mediaResponseList));
                         let post = peergos.client.JsUtil.asList(postItems);
                         let replyPost = peergos.shared.social.SocialPost.createComment(parent, resharingType, that.context.username, post);
                         that.savePost(replyPost);
@@ -697,6 +750,51 @@ module.exports = {
 	font-size: var(--text-small);
 	color: var(--pg-muted);
 	overflow-wrap: anywhere;
+}
+
+/* an attached image: its preview beside its name and, under the name, the field for its description */
+.social-post__media .social-post__files {
+	align-self: stretch;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.social-post__file--image {
+	display: grid;
+	grid-template-columns: 48px minmax(0, 1fr);
+	column-gap: 12px;
+	row-gap: 6px;
+	align-items: start;
+}
+
+.social-post__file--image .social-post__name {
+	grid-column: 2;
+}
+
+.social-post__preview {
+	grid-column: 1;
+	grid-row: 1 / span 2;
+	width: 48px;
+	height: 48px;
+	object-fit: cover;
+	border-radius: var(--radius-control);
+	background-color: var(--pg-surface-2);
+}
+
+.social-post .social-post__alt {
+	grid-column: 2;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: 0;
+	font-size: var(--text-small);
+	font-weight: var(--regular);
+	color: var(--pg-muted);
+}
+
+.social-post__alt::before {
+	content: attr(data-label);
 }
 
 .social-post__share {

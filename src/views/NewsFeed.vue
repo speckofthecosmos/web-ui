@@ -56,6 +56,7 @@
                     v-if="showEmbeddedGallery"
                     v-on:hide-gallery="showEmbeddedGallery = false"
                     :files="filesToViewInGallery"
+                    :alts="altsToViewInGallery"
                     :hideGalleryTitle="true"
                     :context="context">
                 </Gallery>
@@ -134,6 +135,7 @@ const Confirm = require("../components/confirm/Confirm.vue");
 const SocialPost = require("../components/social/SocialPost.vue");
 const FeedCard = require("../components/social/FeedCard.vue");
 const rules = require("../components/social/feed-rules.js");
+const { altsOf, altFor } = require("../components/social/alt-marker.js");
 const TileBudget = require("../components/social/tile-budget.js");
 const FolderPicker = require('../components/picker/FolderPicker.vue');
 const Gallery = require("../components/drive/DriveGallery.vue");
@@ -188,6 +190,7 @@ module.exports = {
             currentSocialPostEntry: null,
             showEmbeddedGallery: false,
             filesToViewInGallery: [],
+            altsToViewInGallery: [],
             showEditMenu: false,
             showFriendMenu: false,
             showAppMenu: false,
@@ -1120,17 +1123,22 @@ module.exports = {
         },
         viewMediaList: function (mediaList, mediaIndex) {
             let files = [];
+            let alts = [];
             for(var i = mediaIndex; i < mediaList.length; i++) {
                 files.push(mediaList[i].file);
+                alts.push(mediaList[i].alt || "");
             }
             for(var j = 0; j < mediaIndex; j++) {
                 files.push(mediaList[j].file);
+                alts.push(mediaList[j].alt || "");
             }
             this.filesToViewInGallery = files;
+            this.altsToViewInGallery = alts;
             this.showEmbeddedGallery = true;
         },
         openInGallery: function (entry) {
             this.filesToViewInGallery = [entry.file];
+            this.altsToViewInGallery = [];
             this.showEmbeddedGallery = true;
         },
         isBlockedUser: function(username) {
@@ -1355,9 +1363,12 @@ module.exports = {
                 allTimelineEntries.push(timelineEntry);
                 let mediaList = indentedRow.mediaList;
                 if (mediaList.length > 0) {
+                    // the descriptions the post gives its pictures
+                    let alts = item.socialPost != null ? altsOf(item.socialPost) : {};
                     for(var k=0; k < mediaList.length; k++) {
                         let mediaTimelineEntry = this.createTimelineEntry(mediaList[k].path, null, null, mediaList[k].file, null);
                         mediaTimelineEntry.indent = indentedRow.indent;
+                        mediaTimelineEntry.alt = altFor(alts, mediaList[k].path);
                         allTimelineEntries.push(mediaTimelineEntry);
                     }
                 }

@@ -605,6 +605,8 @@ module.exports = {
     "NEWSFEED.POST.UPLOAD.SPACE.ERROR":"Media File(s) exceed available Space - Please free up $SPACE and try again",
     "NEWSFEED.POST.UPLOAD.SPACE.ERROR2":"Unable to proceed. $NAME file size exceeds available space",
     "NEWSFEED.POST.UPLOAD":"Encrypting and uploading",
+    "NEWSFEED.POST.ALT.LABEL":"Description (alt text)",
+    "NEWSFEED.POST.ALT.PLACEHOLDER":"Optional",
     "NEWSFEED.POST.SHARE.WITH":"Share post with:",
     "NEWSFEED.POST.SHARE.WITH.FRIENDS":"Friends",
     "NEWSFEED.POST.SHARE.WITH.FOLLOWERS":"Followers (Includes Friends)",

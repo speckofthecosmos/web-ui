@@ -60,21 +60,32 @@ module.exports = {
 		    warning_consumer_func: () => {}
 		};
 	},
-	props: ["files", "initialFileName", "hideGalleryTitle"],
+	// alts: optional, index for index with files, each picture's description (alt text)
+	props: ["files", "initialFileName", "hideGalleryTitle", "alts"],
 	mixins: [downloaderMixins],
 	computed: {
 		...Vuex.mapState([
 			'context',
 		]),
-		showableFiles() {
+		// where in files each file the gallery can show is, so its description goes with it
+		showableIndexes() {
 			if (this.files == null) return null;
 			var that = this;
-			return this.files.filter(function (file) {
+			return this.files.map(function (file, i) { return i; }).filter(function (i) {
+				var file = that.files[i];
 				var is_image = that.isImage(file);
 				var is_video = that.isVideo(file);
 				var is_audio = that.isAudio(file);
 				return is_image || is_video || is_audio;
 			});
+		},
+		showableFiles() {
+			if (this.files == null) return null;
+			return this.showableIndexes.map(i => this.files[i]);
+		},
+		showableAlts() {
+			if (this.files == null) return null;
+			return this.showableIndexes.map(i => this.alts != null && typeof this.alts[i] === "string" ? this.alts[i] : "");
 		},
         currentName() {
             let showable = this.showableFiles;
@@ -255,6 +266,10 @@ module.exports = {
                     wrapper.innerText = '';
                     let img = new Image();
                     img.src = url;
+                    // given descriptions, each picture has its own or none; set as an attribute, never as markup
+                    if (that.alts != null) {
+                        img.alt = that.showableAlts[index] || "";
+                    }
                     img.classList.add("image-display");
                     let isZoomed = false;
                     function updateZoomCursor() {
