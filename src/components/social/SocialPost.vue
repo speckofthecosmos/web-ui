@@ -1,6 +1,6 @@
 <template>
 	<transition name="modal" appear>
-		<div class="pg-dialog__mask social-post" @click="close()">
+		<div class="pg-dialog__mask social-post" @click="close()" @dragenter="dragOver" @dragover="dragOver" @dragleave="dragLeave" @drop="dropFiles" @dragend="dragging = false">
 			<div class="pg-dialog social-post__dialog" role="dialog" aria-modal="true" :aria-label="title" @click.stop>
 				<Spinner v-if="showSpinner"></Spinner>
 				<header class="pg-dialog__head">
@@ -8,7 +8,7 @@
 					<DialogClose @close="close()"/>
 				</header>
 				<div class="pg-dialog__body social-post__body">
-					<textarea id="social-post-text" class="pg-input social-post__text" rows="6" :placeholder="textAreaPlaceholder" maxlength="1000" v-model="post"></textarea>
+					<textarea id="social-post-text" class="pg-input social-post__text" :class="{'social-post__text--drop': dragging}" rows="6" :placeholder="textAreaPlaceholder" maxlength="1000" v-model="post" @paste="pasteFiles"></textarea>
 					<div v-if="socialPostAction=='add' || socialPostAction=='reply'" class="social-post__media">
 						<button type="button" class="pg-btn" @click="triggerUpload">Upload Media</button>
 						<ul v-if="mediaFilenames.length > 0" class="social-post__files">
@@ -90,6 +90,7 @@ module.exports = {
             thumbnailImage: "",
             mediaFiles: [],
             mediaFilenames: [],
+            dragging: false,
             progressMonitors: [],
             isReady: false,
             existingReaders: [],
@@ -196,26 +197,123 @@ module.exports = {
 	    showMessage: function(msg) {
 	        this.$toast.error(msg, {timeout:false});
 	    },
+        // choosing, dropping and pasting all add to what is already attached
         uploadFiles: function(evt) {
-            let files = evt.target.files || evt.dataTransfer.files;
-            let totalSize = 0;
-            for(var i=0; i < files.length; i++) {
-                totalSize += files[i].size;
+            // the picker has its own say in what it offers, as before
+            this.addFiles(Array.from(evt.target.files || evt.dataTransfer.files), false, false);
+            // so that choosing the same file again is a change the input reports
+            evt.target.value = "";
+        },
+        mediaAllowed: function() {
+            return this.socialPostAction == 'add' || this.socialPostAction == 'reply';
+        },
+        // the kinds the file input accepts
+        isMedia: function(file) {
+            return /^(audio|video|image)\//.test(file.type);
+        },
+        carriesFiles: function(evt) {
+            let types = evt.dataTransfer == null ? [] : Array.from(evt.dataTransfer.types || []);
+            return types.indexOf("Files") > -1;
+        },
+        // a drop anywhere on the dialog must not make the browser open the file
+        dragOver: function(evt) {
+            if (! this.carriesFiles(evt)) {
+                return;
             }
+            evt.preventDefault();
+            if (this.mediaAllowed()) {
+                evt.dataTransfer.dropEffect = "copy";
+                this.dragging = true;
+            }
+        },
+        dragLeave: function(evt) {
+            // moving between the dialog's own parts leaves one element for another
+            if (evt.relatedTarget == null || ! evt.currentTarget.contains(evt.relatedTarget)) {
+                this.dragging = false;
+            }
+        },
+        dropFiles: function(evt) {
+            this.dragging = false;
+            if (! this.carriesFiles(evt)) {
+                return;
+            }
+            evt.preventDefault();
+            this.addFiles(Array.from(evt.dataTransfer.files), false, true);
+        },
+        pasteFiles: function(evt) {
+            let data = evt.clipboardData;
+            if (! this.mediaAllowed() || data == null) {
+                return;
+            }
+            let files = Array.from(data.files || []);
+            if (files.length == 0) {
+                files = Array.from(data.items || []).filter(i => i.kind == "file").map(i => i.getAsFile()).filter(f => f != null);
+            }
+            if (files.length == 0) {
+                return;
+            }
+            // what is on the clipboard with a file is not pasted into the text
+            evt.preventDefault();
+            this.addFiles(files, true, true);
+        },
+        extensionOf: function(file) {
+            let dot = file.name.lastIndexOf(".");
+            if (dot > 0 && dot < file.name.length - 1) {
+                return file.name.substring(dot);
+            }
+            let sub = (file.type.split("/")[1] || "").split("+")[0];
+            return sub.length > 0 ? "." + (sub == "jpeg" ? "jpg" : sub) : "";
+        },
+        // two attachments never share a name: it names the file in the list and its upload's progress
+        distinctName: function(file, taken, pasted) {
+            let name = file.name;
+            let ext = this.extensionOf(file);
+            if (pasted && /^image\.[a-z0-9]+$/i.test(name)) {
+                // the clipboard calls every image this
+                let n = 1;
+                while (taken.indexOf("pasted-" + n + ext) > -1) n++;
+                return "pasted-" + n + ext;
+            }
+            if (taken.indexOf(name) == -1) {
+                return name;
+            }
+            let base = name.endsWith(ext) ? name.substring(0, name.length - ext.length) : name;
+            let n = 2;
+            while (taken.indexOf(base + "-" + n + ext) > -1) n++;
+            return base + "-" + n + ext;
+        },
+        // onlyMedia: a drop or a paste takes the kinds the file input is set to accept, and ignores the rest
+        addFiles: function(files, pasted, onlyMedia) {
+            if (! this.mediaAllowed()) {
+                return;
+            }
+            if (onlyMedia) {
+                files = files.filter(f => this.isMedia(f));
+            }
+            if (files.length == 0) {
+                return;
+            }
+            let totalSize = 0;
+            this.mediaFiles.concat(files).forEach(f => totalSize += f.size);
             let spaceAfterOperation = this.checkAvailableSpace(totalSize);
             if (spaceAfterOperation < 0) {
-                document.getElementById('uploadInput').value = "";
                 let amountToFree = helpers.convertBytesToHumanReadable('' + -spaceAfterOperation);
                 let errMsg = this.translate("NEWSFEED.POST.UPLOAD.SPACE.ERROR").replace("$SPACE", amountToFree);
                 this.showMessage(errMsg);
-            } else {
-                this.mediaFiles = files;
-                let mediaFilenames = [];
-                for(var i = 0; i < files.length; i++) {
-                    mediaFilenames.push(files[i].name);
-                };
-                this.mediaFilenames = mediaFilenames;
+                return;
             }
+            let names = this.mediaFilenames.slice();
+            let added = this.mediaFiles.slice();
+            files.forEach(file => {
+                let name = this.distinctName(file, names, pasted);
+                if (name != file.name) {
+                    file = new File([file], name, {type: file.type, lastModified: file.lastModified});
+                }
+                names.push(name);
+                added.push(file);
+            });
+            this.mediaFiles = added;
+            this.mediaFilenames = names;
         },
         triggerUpload: function() {
             document.getElementById('uploadInput').click()
@@ -574,6 +672,14 @@ module.exports = {
 
 .social-post .social-post__text:focus-visible {
 	outline: 2px solid var(--pg-focus);
+	outline-offset: 1px;
+}
+
+/* a file dragged over the dialog: the box it will go with takes the app's green */
+.social-post .social-post__text.social-post__text--drop,
+.social-post .social-post__text.social-post__text--drop:focus {
+	background-color: var(--pg-tint-ok);
+	outline: 2px dashed var(--green-500);
 	outline-offset: 1px;
 }
 
