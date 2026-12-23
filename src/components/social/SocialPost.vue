@@ -16,7 +16,7 @@
 						</ul>
 						<input type="file" id="uploadInput" @change="uploadFiles" style="display:none;" multiple accept="audio/*,video/*,image/*" />
 					</div>
-					<fieldset v-if="isReady" class="social-post__share">
+					<fieldset v-if="isReady && editAudiences.length == 0" class="social-post__share">
 						<legend>{{ translate("NEWSFEED.POST.SHARE.WITH") }}</legend>
 						<label v-if="shareWithSharerOnly" class="social-post__option" :class="{'social-post__option--on': shareWith == 'Sharer'}">
 							<input :disabled="socialPostAction=='edit'" type="radio" id="sharer-option" value="Sharer" v-model="shareWith">
@@ -37,6 +37,15 @@
 							<input :disabled="socialPostAction=='edit'" type="radio" :value="uid" v-model="shareWith">
 							<span class="social-post__mark" aria-hidden="true"></span>
 							{{ groups.groupsUidToName[uid] }}
+						</label>
+					</fieldset>
+					<!-- editing: what the post already goes to stays as it is; any other audience can be added, with the comments on the post -->
+					<fieldset v-if="isReady && editAudiences.length > 0" class="social-post__share">
+						<legend>{{ translate("NEWSFEED.POST.SHARE.WITH") }}</legend>
+						<label v-for="audience in editAudiences" :key="audience.uid" class="social-post__option" :class="{'social-post__option--on': audience.locked || addedReaders.indexOf(audience.uid) > -1, 'social-post__option--off': audience.locked}">
+							<input type="checkbox" :disabled="audience.locked" :value="audience.uid" v-model="addedReaders">
+							<span class="social-post__mark" aria-hidden="true"></span>
+							{{ audience.name }}
 						</label>
 					</fieldset>
 				</div>
@@ -83,6 +92,9 @@ module.exports = {
             mediaFilenames: [],
             progressMonitors: [],
             isReady: false,
+            existingReaders: [],
+            addedReaders: [],
+            postPath: null,
 		}
 	},
     props: ['closeSocialPostForm', 'socialFeed', 'socialPostAction', 'currentSocialPostEntry'],
@@ -102,6 +114,27 @@ module.exports = {
                 return [];
             }
             return this.socialData.groupUids.filter(uid => this.isCustomGroup(uid));
+        },
+        // when editing one's own post: Friends, Followers and each of one's groups, those it already goes to locked
+        editAudiences: function() {
+            if (this.socialPostAction != 'edit' || this.shareWithSharerOnly) {
+                return [];
+            }
+            let friends = this.getGroupUid(peergos.shared.user.SocialState.FRIENDS_GROUP_NAME);
+            let followers = this.getGroupUid(peergos.shared.user.SocialState.FOLLOWERS_GROUP_NAME);
+            let has = uid => uid != null && this.existingReaders.indexOf(String(uid)) > -1;
+            let audiences = [];
+            if (friends != null) {
+                // followers include friends
+                audiences.push({uid: friends, name: this.translate("NEWSFEED.POST.SHARE.WITH.FRIENDS"), locked: has(friends) || has(followers)});
+            }
+            if (followers != null) {
+                audiences.push({uid: followers, name: this.translate("NEWSFEED.POST.SHARE.WITH.FOLLOWERS"), locked: has(followers)});
+            }
+            this.socialData.groupUids.filter(uid => this.isCustomGroup(uid)).forEach(uid => {
+                audiences.push({uid: uid, name: this.groups.groupsUidToName[uid], locked: has(uid)});
+            });
+            return audiences;
         },
     },
     created: function() {
@@ -128,8 +161,12 @@ module.exports = {
             let pathStr = this.currentSocialPostEntry.path;
             let dirWithoutLeadingSlash = pathStr.startsWith("/") ? pathStr.substring(1) : pathStr;
             let path = peergos.client.PathUtils.directoryToPath(dirWithoutLeadingSlash.split('/'));
+            this.postPath = path;
             this.context.sharedWith(path).thenApply(function(sharedWith) {
                 let readAccess = sharedWith.readAccess.toArray([]);
+                that.existingReaders = readAccess.map(r => String(r));
+                // what it already goes to shows ticked, and locked
+                that.addedReaders = that.editAudiences.filter(a => a.locked).map(a => a.uid);
                 if (readAccess[0] == that.getGroupUid(peergos.shared.user.SocialState.FRIENDS_GROUP_NAME)) {
                     that.shareWith = "Friends";
                 } else if(readAccess[0] == that.getGroupUid(peergos.shared.user.SocialState.FOLLOWERS_GROUP_NAME)) {
@@ -358,6 +395,28 @@ module.exports = {
             });
         },
         editPost: function() {
+            let that = this;
+            let added = this.newReaders();
+            let original = this.currentSocialPostEntry.socialPost.body.toArray([])[0].inlineText();
+            if (this.post == original) {
+                // only audiences added: the post itself is unchanged, so it is not marked as edited
+                if (added.length == 0) {
+                    this.showSpinner = false;
+                    this.isPosting = false;
+                    this.close();
+                    return;
+                }
+                this.shareWithAdded(this.postPath, added).thenApply(function(b) {
+                    that.showSpinner = false;
+                    that.isPosting = false;
+                    that.close();
+                }).exceptionally(function(err) {
+                    that.showMessage(err.getMessage());
+                    that.showSpinner = false;
+                    that.isPosting = false;
+                });
+                return;
+            }
             let postTime = peergos.client.JsUtil.now();
             this.updatePost(this.post, postTime);
         },
@@ -428,9 +487,12 @@ module.exports = {
         },
         updatePost: function(words, postTime) {
            let that = this;
-           this.retryOnConflict(() => this.writeEdit(words, postTime)).thenApply(function(result) {
+           let added = this.newReaders();
+           this.retryOnConflict(() => this.writeEdit(words, postTime)).thenCompose(function(result) {
+                return that.shareWithAdded(that.postPath, added).thenApply(b => result);
+           }).thenApply(function(result) {
                    that.showSpinner = false;
-                   that.closeSocialPostForm("edit", that.currentSocialPostEntry.path.replace(/^\//, ""), result.socialPost, result.file
+                   that.closeSocialPostForm("edit", that.postPath.toString(), result.socialPost, result.file
                         , that.currentSocialPostEntry == null ? null : that.currentSocialPostEntry.path);
                    that.isPosting = false;
             }).exceptionally(function(throwable) {
@@ -438,6 +500,18 @@ module.exports = {
                 that.showSpinner = false;
                 that.isPosting = false;
             });
+        },
+        // the ticked audiences the post does not already go to
+        newReaders: function() {
+            let locked = this.editAudiences.filter(a => a.locked).map(a => a.uid);
+            return this.addedReaders.filter(uid => locked.indexOf(uid) == -1);
+        },
+        // share the post, with the comments it holds, with more readers; none is a no-op
+        shareWithAdded: function(path, readers) {
+            if (readers.length == 0) {
+                return peergos.shared.util.Futures.of(true);
+            }
+            return this.retryOnConflict(() => this.context.shareReadAccessWith(path, peergos.client.JsUtil.asSet(readers)));
         },
         savePost: function(socialPost) {
             let that = this;
