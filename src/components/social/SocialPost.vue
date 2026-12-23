@@ -334,15 +334,8 @@ module.exports = {
             });
         },
         editPost: function() {
-            let that = this;
             let postTime = peergos.client.JsUtil.now();
-            let parts = this.currentSocialPostEntry.socialPost.body.toArray([]);
-            // Assume element 0 is text for now
-            parts[0] = new peergos.shared.display.Text(this.post);
-            let body = peergos.client.JsUtil.asList(parts);
-            let socialPost = this.currentSocialPostEntry.socialPost.edit(body, postTime);
-            let uuid = this.currentSocialPostEntry.path.substring(this.currentSocialPostEntry.path.lastIndexOf("/") + 1);
-            this.updatePost(uuid, socialPost);
+            this.updatePost(this.post, postTime);
         },
         replyToPost: function(resharingType) {
             let that = this;
@@ -386,11 +379,34 @@ module.exports = {
                 return this.currentSocialPostEntry.file.getContentHash(this.context.network, this.context.crypto);
             }
         },
-        updatePost: function(uuid, socialPost) {
+        // puts the words in the post as it is now, not as it was when the composer opened: a refresh
+        // of the feed adds each new comment to this same file, and an older copy would drop it.
+        // The copy read is the one written over, so a change in between refuses the write.
+        writeEdit: function(words, postTime) {
+            let network = this.context.network, crypto = this.context.crypto;
+            return this.context.getByPath(this.currentSocialPostEntry.path).thenCompose(found => {
+                let file = found.get();
+                let props = file.getFileProperties();
+                let data = convertToByteArray(new Int8Array(props.sizeLow()));
+                return file.getInputStream(network, crypto, props.sizeHigh(), props.sizeLow(), read => {})
+                    .thenCompose(reader => reader.readIntoArray(data, 0, data.length))
+                    .thenCompose(read => {
+                        let current = peergos.shared.util.Serialize.parse(data, c => peergos.shared.social.SocialPost.fromCbor(c));
+                        let parts = current.body.toArray([]);
+                        // Assume element 0 is text for now
+                        parts[0] = new peergos.shared.display.Text(words);
+                        let edited = current.edit(peergos.client.JsUtil.asList(parts), postTime);
+                        let raw = edited.serialize();
+                        return file.overwriteFileJS(peergos.shared.user.fs.AsyncReader.build(raw), 0, raw.length, network, crypto, len => {})
+                            .thenApply(written => ({socialPost: edited, file: written}));
+                    });
+            });
+        },
+        updatePost: function(words, postTime) {
            let that = this;
-           this.socialFeed.updatePost(uuid, socialPost).thenApply(function(result) {
+           this.retryOnConflict(() => this.writeEdit(words, postTime)).thenApply(function(result) {
                    that.showSpinner = false;
-                   that.closeSocialPostForm("edit", result.left.toString(), socialPost, result.right
+                   that.closeSocialPostForm("edit", that.currentSocialPostEntry.path.replace(/^\//, ""), result.socialPost, result.file
                         , that.currentSocialPostEntry == null ? null : that.currentSocialPostEntry.path);
                    that.isPosting = false;
             }).exceptionally(function(throwable) {
