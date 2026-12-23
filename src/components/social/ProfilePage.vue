@@ -51,9 +51,10 @@
             <div class="pg-sectionhead">
                 <h2>{{ translate("PROFILEPAGE.POSTS") }}</h2>
             </div>
-            <FeedCard v-for="entry in posts" :key="entry[0].link" :entry="entry"
+            <FeedCard v-for="entry in posts" :key="entry[0].link" :entry="entry" :linkback="feedHost.linkbackOf(entry[0].link)"
                 @profile="feedHost.openProfile" @open-post="feedHost.openPost($event.link)" @view-media="feedHost.viewMedia"
-                @friend="(event, row) => $emit('friend', event, row)" @post-menu="(event, row) => $emit('post-menu', event, row)" @reply="(event, row) => $emit('reply', event, row)"></FeedCard>
+                @friend="(event, row) => $emit('friend', event, row)" @post-menu="(event, row) => $emit('post-menu', event, row)" @reply="(event, row) => $emit('reply', event, row)"
+                @share="(event, row) => $emit('share', event, row)"></FeedCard>
             <p v-if="posts.length == 0" class="pg-note" role="status">{{ translate(loadingPosts ? "NEWSFEED.LOADING" : "PROFILEPAGE.NONE") }}</p>
             <div v-if="hasMore" class="profile-page__more">
                 <button type="button" class="pg-btn" :disabled="loadingPosts" @click="showMore()">{{ translate("NEWSFEED.MORE") }}</button>
@@ -144,7 +145,7 @@ module.exports = {
         name: {type: String, required: true},
         change: {type: Object, default: null},
     },
-    emits: ['friend', 'post-menu', 'reply'],
+    emits: ['friend', 'post-menu', 'reply', 'share'],
     data() {
         return {
             profile: noProfile(),

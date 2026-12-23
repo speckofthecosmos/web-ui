@@ -72,7 +72,8 @@
                     :socialFeed="socialFeed"
                     :showMessage="showMessage"
                     :socialPostAction="socialPostAction"
-                    :currentSocialPostEntry="currentSocialPostEntry">
+                    :currentSocialPostEntry="currentSocialPostEntry"
+                    :share="shareToPost">
                 </SocialPost>
                 <KeyboardHelp v-if="showKeyboardHelp" @close="showKeyboardHelp = false"></KeyboardHelp>
                 <Gallery
@@ -121,18 +122,22 @@
                         <p>{{ translate("NEWSFEED.DESC") }}</p>
                     </section>
                     <ul id="editMenu" v-if="showEditMenu" class="pg-menu" tabindex="0" @focusout="$event.currentTarget.contains($event.relatedTarget) || closeMenus(null)" @keydown.esc="closeMenus(null)" v-bind:style="{top:menutop, left:menuleft}" style="display:block;min-width:100px;">
-                        <li tabindex="0" @keyup.enter="editPost($event, currentRow)" @click="editPost($event, currentRow)">{{ translate("DRIVE.EDIT") }}</li>
+                        <li v-if="canEdit(currentRow)" tabindex="0" @keyup.enter="editPost($event, currentRow)" @click="editPost($event, currentRow)">{{ translate("DRIVE.EDIT") }}</li>
                         <li tabindex="0" @keyup.enter="deletePost(currentRow)" @click="deletePost(currentRow)">{{ translate("DRIVE.DELETE") }}</li>
                     </ul>
                     <ul id="friendMenu" v-if="showFriendMenu" class="pg-menu" tabindex="0" @focusout="$event.currentTarget.contains($event.relatedTarget) || closeMenus(null)" @keydown.esc="closeMenus(null)" v-bind:style="{top:menutop, left:menuleft}" style="display:block;min-width:100px;">
                         <li tabindex="0" @keyup.enter="sendFriendRequest(currentRow)" @click="sendFriendRequest(currentRow)">{{ translate("NEWSFEED.FRIEND") }}</li>
                     </ul>
+                    <ul id="shareMenu" v-if="shareMenu != null" class="pg-menu" tabindex="0" @focusout="leaveShareMenu($event)" @keydown.esc="closeMenus(null)" v-bind:style="{top:menutop, left:menuleft}" style="display:block;min-width:100px;">
+                        <li v-for="kind in shareMenu.kinds" :key="kind" tabindex="0" :aria-disabled="shareMenu.reading" @keyup.enter="sharePost(kind)" @click.stop="sharePost(kind)">{{ translate(shareLabels[kind]) }}</li>
+                        <li v-if="shareMenu.refused" class="share-menu__off">{{ translate("SHARE.POINT.OFF").replace("$NAME", shareMenu.owner) }}</li>
+                    </ul>
 
                     <!-- a post's own page or a member's, over the list, which stays as it is under it -->
                     <PostPage v-if="feedPage != null && feedPage.kind == 'post'" :key="feedPage.path" :path="feedPage.path"
-                        :change="lastChange" @friend="displayFriendMenu" @post-menu="displayEditMenu" @reply="addComment"></PostPage>
+                        :change="lastChange" @friend="displayFriendMenu" @post-menu="displayEditMenu" @reply="addComment" @share="displayShareMenu"></PostPage>
                     <ProfilePage v-if="feedPage != null && feedPage.kind == 'profile'" :key="feedPage.name" :name="feedPage.name"
-                        :change="lastChange" @friend="displayFriendMenu" @post-menu="displayEditMenu" @reply="addComment"></ProfilePage>
+                        :change="lastChange" @friend="displayFriendMenu" @post-menu="displayEditMenu" @reply="addComment" @share="displayShareMenu"></ProfilePage>
 
                     <div v-show="feedPage == null">
                     <!-- posts the quiet check held back; the holder has no height, so the list
@@ -145,8 +150,8 @@
                     <div id="feed" class="feed">
                         <div v-for="entry in blocks" :key="entry[0].link || 'end'" class="feed__entry">
                             <p v-if="entry[0].isLastEntry" class="pg-note feed__end">{{ translate("NEWSFEED.END") }}</p>
-                            <FeedCard v-if="!entry[0].isLastEntry" :entry="entry" :tileBudget="tileBudget"
-                                @profile="openProfile" @friend="displayFriendMenu" @open-post="openPost($event.link)" @post-menu="displayEditMenu" @reply="addComment" @view-media="viewMediaList"
+                            <FeedCard v-if="!entry[0].isLastEntry" :entry="entry" :tileBudget="tileBudget" :linkback="linkbackOf(entry[0].link)"
+                                @profile="openProfile" @friend="displayFriendMenu" @open-post="openPost($event.link)" @post-menu="displayEditMenu" @reply="addComment" @share="displayShareMenu" @view-media="viewMediaList"
                                 @view="view" @view-folder="viewFolder" @open-tile="openTile" @join-chat="joinConversation" @open-chat="openConversation"></FeedCard>
                         </div>
                     </div>
@@ -184,6 +189,9 @@ const AppSandbox = require("../components/sandbox/AppSandbox.vue");
 const Spinner = require("../components/spinner/Spinner.vue");
 const i18n = require("../i18n/index.js");
 const fileIcon = require("../mixins/fileicon/index.js");
+const { shareOf, isForFollowers } = require("../mixins/share/marker.js");
+const linkback = require("../mixins/share/linkback.js");
+const { relationTo } = require("../mixins/share/open-original.js");
 
 const routerMixins = require("../mixins/router/index.js");
 const mixins = require("../mixins/mixins.js");
@@ -246,6 +254,12 @@ module.exports = {
             galleryStartName: null,
             showEditMenu: false,
             showFriendMenu: false,
+            // the open menu of a Share button: the post's owner and path, the kinds of share it
+            // offers, whether its owner's switch for pointing is still being read, and whether it is off
+            shareMenu: null,
+            shareLabels: Object.freeze({repost: "SHARE.REPOST", quote: "SHARE.QUOTE", pointer: "SHARE.POINT"}),
+            // what the composer shares, for its action 'share': {kind, owner, path}
+            shareToPost: null,
             showAppMenu: false,
             menutop:"",
             menuleft:"",
@@ -300,6 +314,9 @@ module.exports = {
                 viewMedia: (mediaList, index) => this.viewMediaList(mediaList, index),
                 feedItems: () => this.feedItems(),
                 openUnfollowedPost: (owner, path) => this.openUnfollowedPost(owner, path),
+                readPointerSetting: (owner) => this.readPointerSetting(owner),
+                linkbackOf: (path, more) => this.linkbackOf(path, more),
+                readShares: path => this.readShares(path),
             },
         };
     },
@@ -430,6 +447,30 @@ module.exports = {
                     .thenApply(items => { resolve(items.toArray([]).slice().reverse()); return null; })
                     .exceptionally(t => { reject(t); return null; });
             }));
+        },
+        // who shared the post at path, for the line under it, {reposted, pointed}, or null: by the
+        // rows the feed has loaded, and by more, shares a page has read besides
+        linkbackOf: function(path, more) {
+            let key = "/" + this.toPathKey(path);
+            if (more == null || more.length == 0)
+                return this.linkbacks.get(key) || null;
+            let shares = this.loadedShares.concat(this.mayCount(more)).sort((a, b) => b.at - a.at);
+            return linkback.linkbacks(shares, this.context.username).get(key) || null;
+        },
+        // the shares by nobody the member has blocked or unfollowed. Until the people have been read
+        // nobody is known not to be, and only the member's own count.
+        mayCount: function(shares) {
+            return shares.filter(s => s.sharer === this.context.username
+                || ["following", "none"].includes(relationTo(this.socialData, s.sharer)));
+        },
+        // Promise of the shares of a post among all the member was sent, less those in loaded rows
+        readShares: function(path) {
+            let loaded = new Set(this.timeline.filter(row => row.link != null).map(row => this.toPathKey(row.link)));
+            return linkback.readShares({
+                context: this.context,
+                feedItems: () => this.feedItems(),
+                isLoaded: itemPath => loaded.has(this.toPathKey(itemPath)),
+            }, path);
         },
         addNewPost: function() {
             this.showSocialPostForm = false;
@@ -570,6 +611,7 @@ module.exports = {
 	    this.showEditMenu = false;
         this.showFriendMenu = false;
         this.showAppMenu = false;
+        this.shareMenu = null;
         if (e != null) {
 	        e.stopPropagation();
 	    }
@@ -584,6 +626,52 @@ module.exports = {
             this.showEditMenu = true;
             this.focusMenu('editMenu');
 	    event.stopPropagation();
+        },
+        // a share with no words of its own has nothing to edit
+        canEdit: function(row) {
+            return shareOf(row.socialPost) == null || row.socialPost.body.toArray([])[0].inlineText() != '';
+        },
+        // row is the post to share: for a share, its original. A post for all of one's followers can be reposted
+        // or quoted, one's own quoted; any other only pointed to, if its owner lets others do so.
+        displayShareMenu: function(event, row) {
+            let path = this.toPathKey(row.link);
+            let owner = this.extractOwnerFromPath(path);
+            let mine = owner == this.context.username;
+            let forFollowers = isForFollowers(row.socialPost);
+            let kinds = ! forFollowers ? ['pointer'] : mine ? ['quote'] : ['repost', 'quote'];
+            let pos = this.menuPosition(event, -100, 10);
+            this.menutop = pos.top + 'px';
+            this.menuleft = pos.left + 'px';
+            this.showEditMenu = false;
+            this.shareMenu = {owner: owner, path: path, kinds: kinds, reading: ! forFollowers && ! mine, refused: false};
+            let menu = this.shareMenu;
+            if (menu.reading) {
+                this.readPointerSetting(owner).then(allowed => {
+                    menu.reading = false;
+                    menu.refused = ! allowed;
+                    if (! allowed)
+                        menu.kinds = [];
+                });
+            }
+            this.focusMenu('shareMenu');
+            event.stopPropagation();
+        },
+        // the focus moving between the menu and its items leaves it open
+        leaveShareMenu: function(event) {
+            if (event.relatedTarget == null || ! event.currentTarget.contains(event.relatedTarget))
+                this.closeMenus(null);
+        },
+        sharePost: function(kind) {
+            if (this.shareMenu.reading)
+                return;
+            this.shareToPost = {kind: kind, owner: this.shareMenu.owner, path: this.shareMenu.path};
+            this.closeMenus(null);
+            this.showSocialPostForm = false;
+            this.currentSocialPostEntry = null;
+            this.socialPostAction = 'share';
+            this.$nextTick(() => {
+                this.showSocialPostForm = true;
+            });
         },
         editPost: function(event, entry) {
             this.showSocialPostForm = false;
@@ -1936,6 +2024,9 @@ module.exports = {
         openUnfollowedPost: function(owner, path) {
             return require("../mixins/share/unfollowed-post.js").openUnfollowedPost({context: this.context, feedItems: () => this.feedItems()}, owner, path);
         },
+        readPointerSetting(owner) {
+            return require("../mixins/share/settings.js").readPointerSetting(this.context, owner);
+        },
     },
     watch: {
         // a page opened over the list, or left again: the list keeps its place, the first card
@@ -2001,6 +2092,15 @@ module.exports = {
     	blocks: function() {
             return feedBlocks.blocks(this.data);
         },
+        // the shares among the loaded rows, newest first as on a post's page, those under the pill too
+        loadedShares: function() {
+            return this.mayCount(this.timeline.filter(row => row.socialPost != null)
+                .map(row => linkback.shareIn(row.owner, row.socialPost)).filter(s => s != null))
+                .sort((a, b) => b.at - a.at);
+        },
+        linkbacks: function() {
+            return linkback.linkbacks(this.loadedShares, this.context.username);
+        },
     }
 }
 </script>
@@ -2037,6 +2137,7 @@ module.exports = {
 
 /* the menus float by what opened them, rather than taking a place in the feed */
 .newsfeed-view #editMenu,
+.newsfeed-view #shareMenu,
 .newsfeed-view #friendMenu,
 .newsfeed-view #appMenu {
 	position: fixed;
@@ -2046,6 +2147,19 @@ module.exports = {
 /* it takes focus to know when to close, and rings for a keyboard only, as the drive's does */
 .newsfeed-view .pg-menu:focus {
 	outline: none;
+}
+
+.newsfeed-view #shareMenu li[aria-disabled=true] {
+	opacity: .55;
+}
+
+/* words, not something to choose */
+.newsfeed-view #shareMenu .share-menu__off,
+.newsfeed-view #shareMenu .share-menu__off:hover {
+	max-width: 200px;
+	color: var(--pg-muted);
+	background: none;
+	cursor: default;
 }
 
 .newsfeed-view .pg-menu:focus-visible {

@@ -24,7 +24,7 @@
                                                     <span v-if="row.socialPost == null" class="feed-info">{{ row.info }}</span>
                                                     <span class="feed-status">{{ row.status}}</span>
                                                     </span>
-                                                    <button v-if="row.sharer == context.username" type="button" class="feed-post__more" aria-label="Edit or delete" @click="$emit('menu', $event)">
+                                                    <button v-if="!readOnly && row.sharer == context.username" type="button" class="feed-post__more" aria-label="Edit or delete" @click="$emit('menu', $event)">
                                                         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
                                                     </button>
                                                 </div>
@@ -46,6 +46,8 @@ module.exports = {
         row: {type: Object, required: true},
         // the full date in place of the short one, on the post's own page
         fullDate: {type: Boolean, default: false},
+        // without the button for the menu
+        readOnly: {type: Boolean, default: false},
     },
     emits: ['profile', 'friend', 'menu', 'open-post'],
     created() {

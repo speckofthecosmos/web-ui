@@ -19,11 +19,12 @@
             </div>
         </div>
 
-        <FeedCard v-else-if="state == 'shown'" :entry="entry" expanded fullDate
+        <FeedCard v-else-if="state == 'shown'" :entry="entry" :linkback="feedHost.linkbackOf(path, shares)" expanded fullDate
             @profile="feedHost.openProfile" @open-post="feedHost.openPost($event.link)" @view-media="feedHost.viewMedia"
             @friend="(event, row) => $emit('friend', event, row)"
             @post-menu="(event, row) => $emit('post-menu', event, row)"
-            @reply="(event, row) => $emit('reply', event, row)"></FeedCard>
+            @reply="(event, row) => $emit('reply', event, row)"
+            @share="(event, row) => $emit('share', event, row)"></FeedCard>
 
         <!-- the author and the words, and nothing else of the post: its path holds its date -->
         <div v-else-if="state == 'locked'" class="feed-card">
@@ -77,7 +78,7 @@ module.exports = {
         path: {type: String, required: true},
         change: {type: Object, default: null},
     },
-    emits: ['friend', 'post-menu', 'reply'],
+    emits: ['friend', 'post-menu', 'reply', 'share'],
     data() {
         return {
             // 'reading', then what openOriginal answers: 'shown', 'locked', 'unfollowed', 'gone',
@@ -88,6 +89,8 @@ module.exports = {
             // the member asked for this post of someone they unfollowed
             showAnyway: false,
             searchFailed: false,
+            // the shares of this post that the feed has not loaded, once they have been read
+            shares: [],
         }
     },
     created() {
@@ -194,10 +197,19 @@ module.exports = {
                 this.state = post == null ? 'unread' : 'shown';
                 if (post == null)
                     return;
+                this.readShares();
             }
             let thread = await this.feedHost.loadThread(found.file, this.path, true);
             if (current() && thread != null)
                 this.entry = thread;
+        },
+        // once: every share the member was sent, for the line that says who shared the post
+        readShares() {
+            if (this.sharesAsked)
+                return;
+            this.sharesAsked = true;
+            this.feedHost.readShares(this.path).then(shares => { this.shares = shares; })
+                .catch(e => console.log("Couldn't read who shared " + this.path + ": " + (e != null && e.getMessage ? e.getMessage() : e)));
         },
         readPhoto() {
             peergos.shared.user.ProfilePaths.getProfilePhoto(this.owner, this.context).thenApply(found => {

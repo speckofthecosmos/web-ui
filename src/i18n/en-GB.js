@@ -954,6 +954,11 @@ module.exports = {
     "SHARE.UNREAD":"This post could not be loaded.",
     "SHARE.UNFOLLOWED":"You unfollowed $NAME.",
     "SHARE.UNFOLLOWED.SHOW":"Show this post",
+    "SHARE.REPOSTED":"$NAME reposted",
+    "SHARE.REPOSTED.YOU":"You reposted",
+
+    // profile-edit
+    "PROFILE.POINTERS":"Let others point to my private posts",
 
     // post-page
     "POSTPAGE.BACK":"Back",
@@ -967,5 +972,20 @@ module.exports = {
     "PROFILEPAGE.UNFOLLOWED":"You unfollowed $NAME.",
 
     "SOCIAL.BLOCK.CONFIRM":"Block $USER?",
-    "SOCIAL.BLOCK.CONFIRM.BODY":"They lose access to what you've shared with them, and they're removed from your groups. Unblocking won't put them back."
+    "SOCIAL.BLOCK.CONFIRM.BODY":"They lose access to what you've shared with them, and they're removed from your groups. Unblocking won't put them back.",
+
+    // share-compose
+    "SHARE.BUTTON":"Share",
+    "SHARE.REPOST":"Repost",
+    "SHARE.QUOTE":"Quote",
+    "SHARE.POINT":"Point to this post",
+    "SHARE.POINT.TITLE":"Point to a post",
+    "SHARE.POINT.PLACEHOLDER":"Say something about it",
+    "SHARE.POINT.OFF":"$NAME has turned off pointing to their private posts.",
+
+    // linkback
+    "SHARE.LINK.REPOSTED":"Reposted by $NAMES",
+    "SHARE.LINK.POINTED":"Pointed to by $NAMES",
+    "SHARE.LINK.OTHER":"and 1 other",
+    "SHARE.LINK.OTHERS":"and $COUNT others"
 }

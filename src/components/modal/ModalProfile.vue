@@ -104,6 +104,10 @@
 				</div>
 				<p v-if="webRootUrl.length > 0" class="pg-note">{{ translate("PROFILE.PUBLIC") }}: <a v-bind:href="webRootUrl" target="_blank" rel="noopener noreferrer">{{webRootUrl}}</a></p>
 			</div>
+			<label class="pg-check">
+				<input type="checkbox" v-model="allowPointers" :disabled="!pointersRead"/>
+				<span>{{ translate("PROFILE.POINTERS") }}</span>
+			</label>
 		</template>
 		<template #footer>
 			<button type="button" class="pg-btn pg-btn--primary" @click="update()">{{ translate("PROFILE.SAVE") }}</button>
@@ -118,6 +122,7 @@ const FolderPicker = require('../picker/FolderPicker.vue');
 const Share = require("../drive/DriveShare.vue");
 const Spinner = require("../spinner/Spinner.vue");
 const i18n = require("../../i18n/index.js");
+const { readPointerSetting, writePointerSetting } = require("../../mixins/share/settings.js");
 
 module.exports = {
     components: {
@@ -163,6 +168,9 @@ module.exports = {
             previousPrimaryEmail: "",
             previousStatus: "",
             previousWebRoot: "",
+            allowPointers: true,
+            previousAllowPointers: true,
+            pointersRead: false,
             BIO_MAX_LENGTH: 500,
             STATUS_MAX_LENGTH: 50,
             FIRSTNAME_MAX_LENGTH: 25,
@@ -186,6 +194,10 @@ module.exports = {
     props: ['messages'],
     created: function() {
         this.updateProfile();
+        readPointerSetting(this.context, this.context.username).then(allow => {
+            this.allowPointers = this.previousAllowPointers = allow;
+            this.pointersRead = true;
+        });
     },
     computed: {
 	...Vuex.mapState([
@@ -200,6 +212,9 @@ module.exports = {
 	},
 	followingnames() {
 	    return this.socialData.following;
+	},
+	followersGroupUid() {
+	    return this.socialData.groupsNameToUid[peergos.shared.user.SocialState.FOLLOWERS_GROUP_NAME];
 	},
 	groups() {
 	    return {groupsNameToUid: this.socialData.groupsNameToUid, groupsUidToName: this.socialData.groupsUidToName};
@@ -431,6 +446,9 @@ module.exports = {
                     }
                 });
             }
+            if (this.allowPointers != this.previousAllowPointers) {
+                changes.push({func: () => this.savePointers(this.allowPointers)});
+            }
             if (this.primaryPhone != this.previousPrimaryPhone) {
                 changes.push({func: function(){
                         var future = peergos.shared.util.Futures.incomplete();
@@ -515,6 +533,17 @@ module.exports = {
                 changes.push({func: changeWebRootFunc});
                 this.saveChanges(changes);
             }
+        },
+        savePointers: function(allow) {
+            let followers = this.followersGroupUid;
+            if (followers == null)
+                return peergos.shared.util.Futures.of(false);
+            let future = peergos.shared.util.Futures.incomplete();
+            writePointerSetting(this.context, allow, followers).then(res => {
+                this.previousAllowPointers = allow;
+                future.complete(true);
+            }, e => future.completeExceptionally(e));
+            return future;
         },
         unpublishWebroot: function(future) {
             let that = this;

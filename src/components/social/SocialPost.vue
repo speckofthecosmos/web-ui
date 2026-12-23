@@ -13,6 +13,8 @@
 						<!-- the count the box's maxlength keeps, once it is near -->
 						<div v-if="post.length >= 900" class="social-post__count" :class="{'social-post__count--full': post.length >= 1000}" aria-live="polite">{{ translate("NEWSFEED.POST.COUNT").replace("$COUNT", post.length) }}</div>
 					</div>
+					<p v-if="refusal" class="social-post__refusal" role="alert">{{ refusal }}</p>
+					<ShareInset v-if="socialPostAction == 'share'" :share="share" :preview="true"></ShareInset>
 					<div v-if="socialPostAction=='add' || socialPostAction=='reply'" class="social-post__media">
 						<button type="button" class="pg-btn" @click="triggerUpload">Upload Media</button>
 						<ul v-if="mediaFilenames.length > 0" class="social-post__files">
@@ -80,13 +82,19 @@ const helpers = require("../../mixins/storage/index.js");
 const ProgressBar = require("../drive/ProgressBar.vue");
 const Spinner = require("../spinner/Spinner.vue");
 const { makeAltMarker } = require("./alt-marker.js");
+const ShareInset = require("./ShareInset.vue");
+const { makeMarker } = require("../../mixins/share/marker.js");
+
+const SHARE_TITLES = {repost: "SHARE.REPOST", quote: "SHARE.QUOTE", pointer: "SHARE.POINT.TITLE"};
 
 module.exports = {
     components: {
         DialogClose,
         ProgressBar,
+        ShareInset,
         Spinner
     },
+    inject: ['feedHost'],
     mixins:[i18n, errors],
 	data() {
 		return {
@@ -111,9 +119,11 @@ module.exports = {
             existingReaders: [],
             addedReaders: [],
             postPath: null,
+            refusal: '', // why a share was not posted
 		}
 	},
-    props: ['closeSocialPostForm', 'socialFeed', 'socialPostAction', 'currentSocialPostEntry'],
+    // share: {kind, owner, path} of the post shared, for the action 'share'
+    props: ['closeSocialPostForm', 'socialFeed', 'socialPostAction', 'currentSocialPostEntry', 'share'],
     computed: {
         ...Vuex.mapState([
             'quotaBytes',
@@ -200,12 +210,17 @@ module.exports = {
             });
         } else if (this.socialPostAction == 'add') {
             this.isReady = true;
+        } else if (this.socialPostAction == 'share') {
+            this.title = this.translate(SHARE_TITLES[this.share.kind]);
+            this.textAreaPlaceholder = this.translate("SHARE.POINT.PLACEHOLDER");
+            this.isReady = true;
         }
         Vue.nextTick(function() {
             document.getElementById("social-post-text").focus();
         });
     },
     beforeUnmount: function() {
+        this.closed = true;
         this.mediaPreviews.forEach(url => {
             if (url != null) {
                 URL.revokeObjectURL(url);
@@ -412,10 +427,15 @@ module.exports = {
             return resharingType;
         },
         isPostingAvailable: function() {
-            return this.isReady && !this.isPosting;
+            return this.isReady && !this.isPosting && !this.needsWords();
+        },
+        // a quote or a pointer says something; a repost need not
+        needsWords: function() {
+            return this.socialPostAction == 'share' && this.share.kind != 'repost' && this.post.trim() == '';
         },
         submitPost: function() {
-            if (this.isPosting || (this.mediaFiles.length == 0 && this.post == '')) {
+            let nothing = this.socialPostAction == 'share' ? this.needsWords() : this.mediaFiles.length == 0 && this.post == '';
+            if (this.isPosting || nothing) {
                 return;
             }
             this.isPosting = true;
@@ -428,7 +448,27 @@ module.exports = {
                 this.editPost();
             } else if(this.socialPostAction == 'reply') {
                 this.replyToPost(resharingType);
+            } else if(this.socialPostAction == 'share') {
+                this.sharePost(resharingType);
             }
+        },
+        // the words, then the marker that names the original: no key to it. Whether its author lets
+        // others point to their private posts is read again, as it can change while one writes.
+        sharePost: async function(resharingType) {
+            let {kind, owner, path} = this.share;
+            this.refusal = '';
+            if (kind == 'pointer' && owner != this.context.username && ! await this.feedHost.readPointerSetting(owner)) {
+                this.refusal = this.translate("SHARE.POINT.OFF").replace("$NAME", owner);
+                this.showSpinner = false;
+                this.isPosting = false;
+                return;
+            }
+            // cancelled while that was read
+            if (this.closed) {
+                return;
+            }
+            let body = [this.post, makeMarker(kind, owner, path)].map(text => new peergos.shared.display.Text(text));
+            this.savePost(peergos.shared.social.SocialPost.createInitialPost(this.context.username, peergos.client.JsUtil.asList(body), resharingType));
         },
         uploadMedia: function(mediaFile, updateProgressBar) {
             let that = this;
@@ -897,6 +937,12 @@ module.exports = {
 }
 
 .social-post__count--full {
+	color: var(--pg-on-error);
+}
+
+.social-post .social-post__refusal {
+	margin: 0;
+	font-size: var(--text-small);
 	color: var(--pg-on-error);
 }
 
