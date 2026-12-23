@@ -33,6 +33,11 @@
 							<span class="social-post__mark" aria-hidden="true"></span>
 							{{ translate("NEWSFEED.POST.SHARE.WITH.FOLLOWERS") }}
 						</label>
+						<label v-for="uid in customGroupUids" :key="uid" class="social-post__option" :class="{'social-post__option--on': shareWith == uid}">
+							<input :disabled="socialPostAction=='edit'" type="radio" :value="uid" v-model="shareWith">
+							<span class="social-post__mark" aria-hidden="true"></span>
+							{{ groups.groupsUidToName[uid] }}
+						</label>
 					</fieldset>
 				</div>
 				<footer class="pg-dialog__foot">
@@ -91,6 +96,13 @@ module.exports = {
         groups: function() {
             return {groupsNameToUid: this.socialData.groupsNameToUid, groupsUidToName: this.socialData.groupsUidToName};
         },
+        // a post can go to one of our own groups too; a reply goes where the post it answers allows
+        customGroupUids: function() {
+            if (this.shareWithSharerOnly || this.socialPostAction == 'reply') {
+                return [];
+            }
+            return this.socialData.groupUids.filter(uid => this.isCustomGroup(uid));
+        },
     },
     created: function() {
         let that = this;
@@ -122,6 +134,8 @@ module.exports = {
                     that.shareWith = "Friends";
                 } else if(readAccess[0] == that.getGroupUid(peergos.shared.user.SocialState.FOLLOWERS_GROUP_NAME)) {
                     that.shareWith = "Followers";
+                } else if(that.isCustomGroup(readAccess[0])) {
+                    that.shareWith = readAccess[0];
                 } else {
                     that.shareWith = "Sharer";
                     that.shareWithSharerOnly = true;
@@ -175,6 +189,11 @@ module.exports = {
         getGroupUid: function(groupName) {
             return this.groups.groupsNameToUid[groupName];
         },
+        isCustomGroup: function(uid) {
+            return this.groups.groupsUidToName[uid] != null
+                && uid != this.getGroupUid(peergos.shared.user.SocialState.FRIENDS_GROUP_NAME)
+                && uid != this.getGroupUid(peergos.shared.user.SocialState.FOLLOWERS_GROUP_NAME);
+        },
         readerToAdd: function() {
             let readerToAdd = null;
             if (this.shareWith == 'Friends') {
@@ -183,6 +202,8 @@ module.exports = {
                 readerToAdd = this.getGroupUid(peergos.shared.user.SocialState.FOLLOWERS_GROUP_NAME);
             } else if(this.shareWith == 'Sharer') {
                 readerToAdd = this.currentSocialPostEntry.sharer;
+            } else if(this.isCustomGroup(this.shareWith)) {
+                readerToAdd = this.shareWith;
             }
             return readerToAdd;
         },
@@ -193,6 +214,9 @@ module.exports = {
             } else if(this.shareWith == 'Followers') {
                 resharingType = peergos.shared.social.SocialPost.Resharing.Followers;
             } else if(this.shareWith == 'Sharer') {
+                resharingType = peergos.shared.social.SocialPost.Resharing.Author;
+            } else if(this.isCustomGroup(this.shareWith)) {
+                // comments on a group post go to its author alone, whose feed adds them to the post for the group to read
                 resharingType = peergos.shared.social.SocialPost.Resharing.Author;
             }
             return resharingType;
