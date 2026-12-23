@@ -335,6 +335,9 @@ module.exports = {
 	mixins:[routerMixins, mixins, i18n, fileIcon, errors],
   	created: function() {
         let that = this;
+        // friends, followers and groups: the post dialog matches a post's audience against them, and a
+        // page restored straight into the feed has not read them yet
+        this.$store.dispatch("updateSocial");
         this.entryTree = new this.Tree(this);
         this.retryOnConflict(() => this.context.getSocialFeed()).thenApply(function(socialFeed) {
                 that.socialFeed = socialFeed;
