@@ -109,109 +109,11 @@
                     </ul>
 
                     <div id="feed" class="feed">
-                        <div v-for="entry in blocks" class="feed__entry">
+                        <div v-for="entry in blocks" :key="entry[0].link || 'end'" class="feed__entry">
                             <p v-if="entry[0].isLastEntry" class="pg-note feed__end">{{ translate("NEWSFEED.END") }}</p>
-                            <div v-if="!entry[0].isLastEntry" class="feed-card">
-                            <div v-if="displaySharingItem(entry)" class="feed-share">
-                                <div class="feed-meta feed-meta--wrap">
-                                    <a v-if="entry[0].sharer != context.username && canLoadProfile(entry[0].sharer)" v-on:click="displayProfile(entry[0].sharer)" class="feed-avatar-link">
-                                        <img v-if="entry[0].sharerThumbnail.length > 0" v-bind:src="entry[0].sharerThumbnail" class="profile-thumbnail" alt="">
-                                        <span v-if="entry[0].sharerThumbnail.length == 0" class="feed-avatar" aria-hidden="true">{{ initialOf(entry[0].sharer) }}</span>
-                                        <span class="feed-author">{{ entry[0].sharer }}</span>
-                                    </a>
-                                    <a v-if="entry[0].sharer == context.username" v-on:click="displayProfile(entry[0].sharer)" class="feed-avatar-link">
-                                        <img v-if="entry[0].sharerThumbnail.length > 0" v-bind:src="entry[0].sharerThumbnail" class="profile-thumbnail" alt="">
-                                        <span v-if="entry[0].sharerThumbnail.length == 0" class="feed-avatar" aria-hidden="true">{{ initialOf(entry[0].sharer) }}</span>
-                                    </a>
-                                    <span v-if="entry[0].sharer != context.username && !canLoadProfile(entry[0].sharer)" class="feed-author">{{ entry[0].sharer }}</span>
-                                    <span class="feed-info">{{ entry[0].info }}</span>
-                                    <a v-if="entry[0].displayFilename" v-on:click="viewFolder(entry[0])" class="feed-link">
-                                        <span class="feed-link__name" :title="entry[0].link">{{ entry[0].name }}</span>
-                                    </a>
-                                </div>
-                                <div v-if="!entry[0].isPost && !entry[0].isMedia" class="feed-preview">
-                                    <FeedTile v-if="entry[0].tile != null" :key="entry[0].link" :entry="entry[0]" :tileApp="entry[0].tile" :budget="tileBudget" @open="openTile">
-                                        <a class="feed-preview__icon">
-                                            <AppIcon @click.stop="openTile(entry[0])" class="card__icon" :icon="fileIcon(entry[0].fileType)"></AppIcon>
-                                        </a>
-                                    </FeedTile>
-                                    <a v-if="entry[0].tile == null && !entry[0].hasThumbnail && !entry[0].isChat" class="feed-preview__icon">
-                                        <AppIcon @click.stop="view($event, entry[0])" class="card__icon" :icon="fileIcon(entry[0].fileType)"></AppIcon>
-                                    </a>
-                                    <span v-if="entry[0].tile == null && entry[0].hasThumbnail && !entry[0].isChat" class="feed-preview__frame">
-                                        <img v-on:click="view($event, entry[0])" v-bind:src="entry[0].thumbnail" class="feed-preview__thumb" alt=""/>
-                                        <MediaMark :type="entry[0].fileType" class="feed-mark"/>
-                                    </span>
-                                    <button v-if="entry[0].isChat && entry[0].isNewChat" type="button" class="pg-btn pg-btn--primary" @click="joinConversation(entry[0])">{{ translate("NEWSFEED.JOIN") }}</button>
-                                    <button v-if="entry[0].isChat && !entry[0].isNewChat" type="button" class="pg-btn" @click="openConversation(entry[0])">{{ translate("DRIVE.VIEW") }}</button>
-                                </div>
-                                <div v-if="!entry[0].isDirectory && entry[0].sharer != context.username && !entry[0].isMedia && canComment(entry[0])" class="feed-actions">
-                                    <button type="button" class="pg-btn pg-btn--quiet feed-action" @click="addComment($event, entry[0])">
-                                        <svg class="inline-svg" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M896 384q-204 0-381.5 69.5t-282 187.5-104.5 255q0 112 71.5 213.5t201.5 175.5l87 50-27 96q-24 91-70 172 152-63 275-171l43-38 57 6q69 8 130 8 204 0 381.5-69.5t282-187.5 104.5-255-104.5-255-282-187.5-381.5-69.5zm896 512q0 174-120 321.5t-326 233-450 85.5q-70 0-145-8-198 175-460 242-49 14-114 22h-5q-15 0-27-10.5t-16-27.5v-1q-3-4-.5-12t2-10 4.5-9.5l6-9 7-8.5 8-9q7-8 31-34.5t34.5-38 31-39.5 32.5-51 27-59 26-76q-157-89-247.5-220t-90.5-281q0-174 120-321.5t326-233 450-85.5 450 85.5 326 233 120 321.5z"/></svg>
-                                        Comment
-                                    </button>
-                                </div>
-                            </div>
-                            <div v-if="hasThread(entry)" class="feed-thread">
-                                    <div v-for="(row, rowIndex) in entry">
-                                        <div v-if="displayMedia(entry, rowIndex, row)">
-                                            <div class="feed-media" v-bind:style="{ marginLeft: threadIndent(row) }">
-                                                <div v-for="(media, mediaIndex) in row.mediaList" class="feed-media__item">
-                                                    <a v-if="!media.hasThumbnail">
-                                                        <AppIcon v-on:click="viewMediaList(row.mediaList, mediaIndex)" class="card__icon" :icon="fileIcon(media.fileType)"> </AppIcon>
-                                                    </a>
-                                                    <img v-if="media.hasThumbnail" v-on:click="viewMediaList(row.mediaList, mediaIndex)" v-bind:src="media.thumbnail" alt=""/>
-                                                    <MediaMark v-if="media.hasThumbnail" :type="media.fileType" class="feed-mark"/>
-                                                </div>
-                                            </div>
-                                            <div v-if="displayCommentButtonForPrevious(entry, rowIndex)" class="feed-actions" v-bind:style="{ marginLeft: threadIndent(entry[rowIndex-1]) }">
-                                                <button type="button" class="pg-btn pg-btn--quiet feed-action" @click="addComment($event, entry[rowIndex-1]) && rowIndex == 1">
-                                                    <svg class="inline-svg" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M1792 1120q0 166-127 451-3 7-10.5 24t-13.5 30-13 22q-12 17-28 17-15 0-23.5-10t-8.5-25q0-9 2.5-26.5t2.5-23.5q5-68 5-123 0-101-17.5-181t-48.5-138.5-80-101-105.5-69.5-133-42.5-154-21.5-175.5-6h-224v256q0 26-19 45t-45 19-45-19l-512-512q-19-19-19-45t19-45l512-512q19-19 45-19t45 19 19 45v256h224q713 0 875 403 53 134 53 333z"/></svg>
-                                                    Reply
-                                                </button>
-                                            </div>
-                                        </div>
-                                        <div v-if="displayPost(entry, rowIndex, row) && isHidden(row)" class="feed-post feed-post--hidden" :class="{'feed-post--reply': row.indent > 1}" v-bind:style="{ marginLeft: threadIndent(row) }">
-                                            <div class="post-content pg-note">{{ translate("NEWSFEED.HIDDEN.BLOCKED") }}</div>
-                                        </div>
-                                        <div v-if="displayPost(entry, rowIndex, row) && !isHidden(row)" class="feed-post" :class="{'feed-post--reply': row.indent > 1}" v-bind:style="{ marginLeft: threadIndent(row) }">
-                                                <div class="feed-meta">
-                                                    <a v-if="row.sharer != context.username && canLoadProfile(row.sharer)" v-on:click="displayProfile(row.sharer)" class="feed-avatar-link">
-                                                        <img v-if="row.sharerThumbnail.length > 0" v-bind:src="row.sharerThumbnail" class="profile-thumbnail" alt="">
-                                                        <span v-if="row.sharerThumbnail.length == 0" class="feed-avatar" aria-hidden="true">{{ initialOf(row.sharer) }}</span>
-                                                    </a>
-                                                    <a v-if="row.sharer == context.username" v-on:click="displayProfile(row.sharer)" class="feed-avatar-link">
-                                                        <img v-if="row.sharerThumbnail.length > 0" v-bind:src="row.sharerThumbnail" class="profile-thumbnail" alt="">
-                                                        <span v-if="row.sharerThumbnail.length == 0" class="feed-avatar" aria-hidden="true">{{ initialOf(row.sharer) }}</span>
-                                                    </a>
-                                                    <span class="feed-meta__text">
-                                                    <span v-if="row.sharer != context.username && canLoadProfile(row.sharer)" class="feed-author">
-                                                        {{ row.sharer }}
-                                                    </span>
-                                                    <a
-                                                        v-if="row.sharer!= context.username && !canLoadProfile(row.sharer)"
-                                                        v-on:click="displayFriendMenu($event, row)"
-                                                        class="feed-author feed-link">
-                                                        <span>{{ row.sharer }}&nbsp;</span>
-                                                    </a>
-                                                    <span class="feed-info">{{ row.info }}</span>
-                                                    <span class="feed-status">{{ row.status}}</span>
-                                                    </span>
-                                                    <button v-if="row.sharer == context.username" type="button" class="feed-post__more" aria-label="Edit or delete" @click="displayEditMenu($event, row)">
-                                                        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
-                                                    </button>
-                                                </div>
-                                                <div class="post-content" v-if="row.name.length > 0">{{ row.name }}</div>
-                                            <div v-if="!(rowIndex + 1 < entry.length && entry[rowIndex+1].isMedia) && displayCommentButton(entry, row)" class="feed-actions">
-                                                <button type="button" class="pg-btn pg-btn--quiet feed-action" @click="addComment($event, row)">
-                                                    <svg class="inline-svg" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M1792 1120q0 166-127 451-3 7-10.5 24t-13.5 30-13 22q-12 17-28 17-15 0-23.5-10t-8.5-25q0-9 2.5-26.5t2.5-23.5q5-68 5-123 0-101-17.5-181t-48.5-138.5-80-101-105.5-69.5-133-42.5-154-21.5-175.5-6h-224v256q0 26-19 45t-45 19-45-19l-512-512q-19-19-19-45t19-45l512-512q19-19 45-19t45 19 19 45v256h224q713 0 875 403 53 134 53 333z"/></svg>
-                                                    Reply
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-                            </div>
-                            </div>
+                            <FeedCard v-if="!entry[0].isLastEntry" :entry="entry" :tileBudget="tileBudget"
+                                @profile="displayProfile" @friend="displayFriendMenu" @post-menu="displayEditMenu" @reply="addComment" @view-media="viewMediaList"
+                                @view="view" @view-folder="viewFolder" @open-tile="openTile" @join-chat="joinConversation" @open-chat="openConversation"></FeedCard>
                         </div>
                     </div>
                     <div v-if="hasLoadedInitialResults && !noMoreResults" class="feed__more">
@@ -227,15 +129,14 @@
 
 const AppButton = require("../components/AppButton.vue");
 const AppHeader = require("../components/AppHeader.vue");
-const AppIcon = require("../components/AppIcon.vue");
 const AppInstall = require("../components/sandbox/AppInstall.vue");
 const Confirm = require("../components/confirm/Confirm.vue");
 const SocialPost = require("../components/social/SocialPost.vue");
-const FeedTile = require("../components/social/FeedTile.vue");
+const FeedCard = require("../components/social/FeedCard.vue");
+const rules = require("../components/social/feed-rules.js");
 const TileBudget = require("../components/social/tile-budget.js");
 const FolderPicker = require('../components/picker/FolderPicker.vue');
 const Gallery = require("../components/drive/DriveGallery.vue");
-const MediaMark = require("../components/drive/MediaMark.vue");
 const ViewProfile = require("../components/profile/ViewProfile.vue");
 const AppSandbox = require("../components/sandbox/AppSandbox.vue");
 const Spinner = require("../components/spinner/Spinner.vue");
@@ -249,15 +150,13 @@ const errors = require("../mixins/errors/index.js");
 module.exports = {
     components: {
 		SocialPost,
-		FeedTile,
+		FeedCard,
 		FolderPicker,
 		Gallery,
-		MediaMark,
 		ViewProfile,
 		AppButton,
 		AppSandbox,
 		AppHeader,
-		AppIcon,
 		AppInstall,
 		Confirm,
 		Spinner,
@@ -389,43 +288,24 @@ module.exports = {
         clearInterval(this.quietRefreshTimer);
     },
     methods: {
+        // what an entry shows and who may do what with it: the rules the card draws by (feed-rules.js)
         displayCommentButton: function(entry, row) {
-            if (this.displaySharingItem(entry)) {
-                return row.sharer != this.context.username && this.canComment(row);
-            } else {
-                return this.canComment(row);
-            }
+            return rules.displayCommentButton(this.socialData, this.context.username, entry, row);
         },
         displayPost: function(entry, rowIndex, row) {
-            if (this.displaySharingItem(entry)) {
-                return rowIndex >= 1 && row.isPost;
-            } else {
-                return row.isPost;
-            }
+            return rules.displayPost(entry, rowIndex, row);
         },
         displayCommentButtonForPrevious: function(entry, rowIndex) {
-            if (this.displaySharingItem(entry)) {
-                return entry[rowIndex-1].sharer != this.context.username && this.canComment(entry[rowIndex-1]);
-            } else {
-                return this.canComment(entry[rowIndex-1]);
-            }
+            return rules.displayCommentButtonForPrevious(this.socialData, this.context.username, entry, rowIndex);
         },
         displayMedia: function(entry, rowIndex, row) {
-            if (this.isHidden(row)) {
-                return false;
-            }
-            if (this.displaySharingItem(entry)) {
-                return rowIndex >= 2 && row.isMedia;
-            } else {
-                return row.isMedia;
-            }
+            return rules.displayMedia(this.socialData, entry, rowIndex, row);
         },
-        // whether an entry has posts or media to show under it: a share on its own has neither
         hasThread: function(entry) {
-            return entry.some((row, rowIndex) => this.displayPost(entry, rowIndex, row) || this.displayMedia(entry, rowIndex, row));
+            return rules.hasThread(this.socialData, entry);
         },
         displaySharingItem: function(entry) {
-            return !entry[0].isPost && !entry[0].isMedia;
+            return rules.displaySharingItem(entry);
         },
         updateSocialFeedInstance: function(updated) {
             // TODO put this in vuex store
@@ -1254,32 +1134,22 @@ module.exports = {
             this.showEmbeddedGallery = true;
         },
         isBlockedUser: function(username) {
-            return username != null && this.socialData.blocked.indexOf(username) > -1;
+            return rules.isBlockedUser(this.socialData, username);
         },
-        // decided when shown rather than when the item is built, as the blocked list can arrive after the feed
         isHidden: function(item) {
-            return item.hiddenBlocked || this.isBlockedUser(item.author) || this.isBlockedUser(item.owner);
+            return rules.isHidden(this.socialData, item);
         },
         canComment: function(item) {
-            if (item.isDirectory || this.isHidden(item)) {
-                return false;
-            }
-            let isFriend = this.friendnames.indexOf(item.sharer) > -1;
-            let isFollower = this.followernames.indexOf(item.sharer) > -1;
-            return item.sharer == this.context.username || isFriend || isFollower;
+            return rules.canComment(this.socialData, this.context.username, item);
         },
         canLoadProfile: function(sharer) {
-            let isFriend = this.friendnames.indexOf(sharer) > -1;
-            let isFollowing = this.followingnames.indexOf(sharer) > -1;
-            return isFriend || isFollowing;
+            return rules.canLoadProfile(this.socialData, sharer);
         },
-        // the first letter of a name, for the round mark where there is no profile photo
         initialOf: function(name) {
-            return name ? name.charAt(0).toUpperCase() : "";
+            return rules.initialOf(name);
         },
-        // how far a reply sits in from the post that starts its thread, which sits at the edge
         threadIndent: function(item) {
-            return (Math.max(0, item.indent - 1) * 16) + "px";
+            return rules.threadIndent(item);
         },
         fromUTCtoLocal: function(dateTime) {
             let date = new Date(dateTime.toString() + "+00:00");//adding UTC TZ in ISO_OFFSET_DATE_TIME ie 2021-12-03T10:25:30+00:00
