@@ -601,6 +601,8 @@ module.exports = {
     "NEWSFEED.REPLIES.ONE":"1 reply",
     "NEWSFEED.REPLIES":"$COUNT replies",
     "NEWSFEED.MORE":"Show more",
+    "NEWSFEED.NEWPOSTS.ONE":"1 new post",
+    "NEWSFEED.NEWPOSTS":"$COUNT new posts",
     "NEWSFEED.EDITED":"edited",
     "NEWSFEED.NOW":"now",
     "NEWSFEED.DELETE.CONFIRM":"Are you sure you want to delete the ",

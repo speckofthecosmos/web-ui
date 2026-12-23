@@ -110,6 +110,13 @@
                         <li tabindex="0" @keyup.enter="sendFriendRequest(currentRow)" @click="sendFriendRequest(currentRow)">{{ translate("NEWSFEED.FRIEND") }}</li>
                     </ul>
 
+                    <!-- posts the quiet check held back; the holder has no height, so the list
+                         does not move as the pill comes and goes -->
+                    <div class="feed-new-posts__holder">
+                        <transition name="feed-new-posts">
+                            <button v-if="newCount > 0" type="button" class="pg-btn pg-btn--primary feed-new-posts" @click="showNewPosts()">{{ newPostsText }}</button>
+                        </transition>
+                    </div>
                     <div id="feed" class="feed">
                         <div v-for="entry in blocks" :key="entry[0].link || 'end'" class="feed__entry">
                             <p v-if="entry[0].isLastEntry" class="pg-note feed__end">{{ translate("NEWSFEED.END") }}</p>
@@ -136,6 +143,7 @@ const Confirm = require("../components/confirm/Confirm.vue");
 const SocialPost = require("../components/social/SocialPost.vue");
 const FeedCard = require("../components/social/FeedCard.vue");
 const rules = require("../components/social/feed-rules.js");
+const feedMerge = require("../components/social/feed-merge.js");
 const { altsOf, altFor } = require("../components/social/alt-marker.js");
 const TileBudget = require("../components/social/tile-budget.js");
 const FolderPicker = require('../components/picker/FolderPicker.vue');
@@ -169,6 +177,11 @@ module.exports = {
             buildingFeed: true,
             showSpinner: false,
             data: [],
+            // the newest whole list built, of which data is what shows: less the threads held
+            // back under the pill (by their root's link), newCount of them
+            timeline: [],
+            held: new Set(),
+            newCount: 0,
             pageEndIndex : 0,
             pageSize: 40,
             requestingMoreResults: false,
@@ -260,7 +273,8 @@ module.exports = {
                             that.requestMoreResults();
                         } else {
                             that.buildTimeline(items).thenApply(function(timelineEntries) {
-                                that.data = timelineEntries;
+                                that.timeline = timelineEntries;
+                                that.show(timelineEntries);
                                 that.showSpinner = false;
                                 that.hasLoadedInitialResults = true;
                                 Vue.nextTick(function() {
@@ -863,7 +877,8 @@ module.exports = {
                 future.complete(0);
             } else {
                 that.buildTimeline(items).thenApply(function(allTimelineEntries) {
-                    that.data = allTimelineEntries;
+                    that.timeline = allTimelineEntries;
+                    that.show(allTimelineEntries);
                     future.complete(allTimelineEntries.length);
                 });
             }
@@ -1615,17 +1630,121 @@ module.exports = {
             });
             return future;
         },
-        // quietly, as the timer does it: no spinner, and a failure only logged, the member not having asked
+        // every list the feed shows goes through here, less the threads held under the pill
+        show: function(entries) {
+            this.data = feedMerge.without(entries, this.held);
+        },
+        // a quiet check's list: a new thread above the first one on screen is held under the
+        // pill, the rest shows in place, and the list stays where the reader has it
+        mergeQuietly: function(fresh) {
+            let result = feedMerge.merge(feedMerge.rootsOf(this.data), fresh, this.held);
+            let last = this.data[this.data.length - 1];
+            let anchor = this.firstCardOnScreen();
+            this.timeline = fresh;
+            this.held = result.held;
+            this.newCount = result.newCount;
+            this.show(last != null && last.isLastEntry ? fresh.concat(last) : fresh);
+            return this.$nextTick().then(() => this.holdStill(anchor));
+        },
+        // the first card whose top is at or below the top of the window, and where it is
+        firstCardOnScreen: function() {
+            for (let card of this.$el.querySelectorAll("#feed .feed-card")) {
+                let top = card.getBoundingClientRect().top;
+                if (top >= 0)
+                    return {link: card.getAttribute("data-entry-link"), top: top};
+            }
+            return null;
+        },
+        // back where it was, where the browser's own scroll anchoring has not already put it
+        holdStill: function(anchor) {
+            if (anchor == null)
+                return;
+            let card = [...this.$el.querySelectorAll("#feed .feed-card")].find(c => c.getAttribute("data-entry-link") === anchor.link);
+            if (card == null)
+                return;
+            let moved = card.getBoundingClientRect().top - anchor.top;
+            if (Math.abs(moved) > 0.5)
+                window.scrollBy(0, moved);
+        },
+        // the pill: to the top, the held threads over the list newest first, the first one focused
+        showNewPosts: function() {
+            window.scrollTo({top: 0, left: 0, behavior: "instant"});
+            let shown = new Set(feedMerge.rootsOf(this.data));
+            let held = this.held;
+            // a held thread already on screen keeps its card where it is
+            let skip = new Set(feedMerge.rootsOf(this.timeline).filter(r => ! held.has(r) || shown.has(r)));
+            let added = feedMerge.without(this.timeline, skip);
+            this.held = new Set();
+            this.newCount = 0;
+            this.show(added.concat(this.data));
+            this.$nextTick(() => {
+                window.scrollTo({top: 0, left: 0, behavior: "instant"});
+                let card = this.$el.querySelector("#feed .feed-card");
+                if (card != null) {
+                    card.setAttribute("tabindex", "-1");
+                    card.focus({preventScroll: true});
+                }
+            });
+        },
+        // quietly, as the timer does it: no spinner, and a failure only logged, the member not
+        // having asked; new threads are then held under the pill. Resolves to how many are held.
+        // A quiet call while one runs gets that one's promise. One the member asked for takes
+        // over from a quiet one at once: each run has a generation, and a run a later one has
+        // replaced draws nothing when it ends, if it ever does. One the member asked for while
+        // another of theirs is reading runs once more after it, as that one may have read too
+        // soon for what they just posted: one re-run, however many ask. One that never ended
+        // stops counting after ten minutes.
         refresh: function(quietly) {
+            let running = this.refreshRun;
+            if (running != null && Date.now() - running.since < 10 * 60 * 1000) {
+                if (quietly)
+                    return running.promise;
+                if (! running.quietly) {
+                    if (running.rerun == null)
+                        running.rerun = running.promise.then(() => this.refresh(false));
+                    return running.rerun;
+                }
+                this.quietRefreshSince = null;
+            }
             let that = this;
+            this.refreshGen = (this.refreshGen || 0) + 1;
+            let run = {quietly: !! quietly, since: Date.now(), gen: this.refreshGen};
+            let live = function() {
+                return that.refreshGen === run.gen;
+            };
+            let finish = null;
+            run.promise = new Promise(resolve => { finish = resolve; });
+            this.refreshRun = run;
+            let settle = function() {
+                if (that.refreshRun === run)
+                    that.refreshRun = null;
+                finish(that.newCount);
+            };
             let fail = function(throwable) {
-                if (quietly) {
+                if (! live()) {
+                    console.log("newsfeed: a replaced refresh failed (" + (throwable && throwable.getMessage ? throwable.getMessage() : throwable) + ")");
+                } else if (quietly) {
                     that.quietRefreshSince = null;
                     console.log("newsfeed: refresh failed (" + (throwable && throwable.getMessage ? throwable.getMessage() : throwable) + ")");
                 } else {
-                    that.showMessage(throwable.getMessage());
+                    that.showMessage(throwable && throwable.getMessage ? throwable.getMessage() : String(throwable));
                     that.showSpinner = false;
                 }
+                settle();
+            };
+            // the member's refresh shows everything, as it always has
+            let showAll = function(entries) {
+                if (quietly)
+                    return that.mergeQuietly(entries);
+                that.held = new Set();
+                that.newCount = 0;
+                that.timeline = entries;
+                that.show(entries);
+                return Promise.resolve();
+            };
+            // a throw in drawing it ends this run as a failure, rather than leaving it running
+            let apply = function(entries) {
+                Promise.resolve().then(() => live() ? showAll(entries) : null).then(done, fail);
             };
             if (! quietly)
                 this.showSpinner = true;
@@ -1636,25 +1755,33 @@ module.exports = {
             this.entryTree = new this.Tree(this);
             this.sharedItemsProcessedMap = new Map();
             let done = function() {
-                if (! quietly)
-                    that.showSpinner = false;
-                else
-                    that.quietRefreshSince = null;
+                if (live()) {
+                    if (! quietly)
+                        that.showSpinner = false;
+                    else
+                        that.quietRefreshSince = null;
+                }
+                settle();
             };
             this.socialFeed.update().thenApply(function(updated) {
+                // replaced by a later run: it stops here and draws nothing
+                if (! live())
+                    return done();
                 that.socialFeed = updated;
                 that.updateSocialFeedInstance(updated);
                 that.retrieveUnSeen(lastSeenIndex, 100, [], fail).thenApply(function(unseenItems) {
+                    if (! live())
+                        return done();
                     that.retrieveResults(that.pageEndIndex, lastSeenIndex, fail).thenApply(function(additionalItems) {
+                        if (! live())
+                            return done();
                         let items = that.filterSharedItems(unseenItems.reverse().concat(additionalItems.reverse()));
                         var numberOfEntries = items.length;
                         if (numberOfEntries == 0) {
-                            that.data = [];
-                            done();
+                            apply([]);
                         } else {
                             that.buildTimeline(items).thenApply(function(timelineEntries) {
-                                that.data = timelineEntries;
-                                done();
+                                apply(timelineEntries);
                             });
                         }
                     }).exceptionally(fail);
@@ -1663,8 +1790,11 @@ module.exports = {
                 // as before for a refresh the member asked for, which leaves this to the spinner
                 if (quietly)
                     fail(throwable);
+                else
+                    settle();
                 return null;
             });
+            return run.promise;
         },
     },
     watch: {
@@ -1692,6 +1822,10 @@ module.exports = {
 		]),
         friendnames: function() {
             return this.socialData.friends;
+        },
+        newPostsText: function() {
+            return this.newCount == 1 ? this.translate("NEWSFEED.NEWPOSTS.ONE")
+                : this.translate("NEWSFEED.NEWPOSTS").replace("$COUNT", this.newCount);
         },
         openSandboxTileKey: function() {
             return this.showAppSandbox ? 'app:' + this.sandboxAppName : null;
@@ -1816,6 +1950,40 @@ module.exports = {
 	display: flex;
 	justify-content: center;
 	margin: 16px 0;
+}
+
+/* the pill for the posts a quiet check held back: centred over the list, 12px under the top of
+   the window, from a holder of no height, so the list does not move as it comes and goes */
+.feed-new-posts__holder {
+	position: sticky;
+	top: 12px;
+	z-index: 20;
+	display: flex;
+	justify-content: center;
+	height: 0;
+}
+
+.newsfeed-view .feed-new-posts {
+	flex: none;
+	height: 44px;
+	min-height: 44px;
+	padding: 0 16px;
+	border-radius: var(--radius-pill);
+	box-shadow: var(--pg-shadow);
+}
+
+.feed-new-posts-enter-active {
+	transition: opacity 150ms ease-out;
+}
+
+.feed-new-posts-enter-from {
+	opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.feed-new-posts-enter-active {
+		transition: none;
+	}
 }
 
 .feed-card {
