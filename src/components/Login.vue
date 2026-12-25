@@ -275,6 +275,10 @@ module.exports = {
 			this.isLoggingIn = false;
             that.$toast.dismiss('login');
 
+            // the form is about to go: a field left focused would leave a password manager's card over the page
+            if (document.activeElement && document.activeElement.blur)
+                document.activeElement.blur();
+
             that.$store.commit('SET_CONTEXT', context);
 
             that.$store.commit('CURRENT_VIEW', that.appFromUrl());

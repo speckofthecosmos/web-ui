@@ -30,6 +30,8 @@ public class Proxy {
             .build();
 
     private volatile double latencyMillis = 0, errorProb = 0, hangProb = 0;
+    // a script put at the head of every page the server sends, so it runs before the page's own
+    private volatile String headScript = null;
     private final Map<String, Integer> stats = new ConcurrentHashMap<>();
 
     public Proxy(int port, URI upstream) throws IOException {
@@ -60,6 +62,12 @@ public class Proxy {
         this.latencyMillis = latencyMillis;
         this.errorProb = errorProb;
         this.hangProb = hangProb;
+    }
+
+    /** Puts a script at the head of every html page, ahead of the page's own scripts: it runs again
+     *  on each load, a reload included. It is served as /__head.js. */
+    public void injectIntoPages(String script) {
+        headScript = script;
     }
 
     public void resetStats() {
@@ -116,6 +124,16 @@ public class Proxy {
         String path = ex.getRequestURI().getRawPath();
         String query = ex.getRequestURI().getRawQuery();
 
+        if (path.equals("/__head.js") && headScript != null) {
+            byte[] js = headScript.getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "text/javascript");
+            ex.getResponseHeaders().add("Cache-Control", "no-store");
+            ex.sendResponseHeaders(200, js.length);
+            ex.getResponseBody().write(js);
+            ex.close();
+            return;
+        }
+
         if (isStorage(path)) {
             bump("storage_requests");
             recent.add(System.currentTimeMillis() + " " + path);
@@ -170,16 +188,32 @@ public class Proxy {
             return;
         }
 
+        byte[] data = resp.body();
+        boolean rewritten = false;
+        String injected = headScript;
+        String type = resp.headers().firstValue("Content-Type").orElse("");
+        if (injected != null && type.toLowerCase().startsWith("text/html") && data.length > 0) {
+            byte[] plain = data;
+            if (resp.headers().firstValue("Content-Encoding").orElse("").equalsIgnoreCase("gzip"))
+                plain = new java.util.zip.GZIPInputStream(new ByteArrayInputStream(data)).readAllBytes();
+            String html = new String(plain, StandardCharsets.UTF_8);
+            int head = html.toLowerCase().indexOf("<head>");
+            // a file of its own, as a page's content security policy can refuse an inline script
+            String script = "<script src=\"/__head.js\"></script>";
+            html = head < 0 ? script + html : html.substring(0, head + 6) + script + html.substring(head + 6);
+            data = html.getBytes(StandardCharsets.UTF_8);
+            rewritten = true;
+        }
         Headers out = ex.getResponseHeaders();
+        boolean dropEncoding = rewritten;
         resp.headers().map().forEach((name, values) -> {
             String lower = name.toLowerCase();
             // Content-Encoding must survive: the server always gzips, whatever was asked for.
             if (lower.equals("transfer-encoding") || lower.equals("content-length")
-                    || lower.equals("connection"))
+                    || lower.equals("connection") || (dropEncoding && lower.equals("content-encoding")))
                 return;
             values.forEach(v -> out.add(name, v));
         });
-        byte[] data = resp.body();
         try {
             ex.sendResponseHeaders(resp.statusCode(), data.length == 0 ? -1 : data.length);
             if (data.length > 0)

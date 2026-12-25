@@ -126,6 +126,7 @@ public class Suite {
             t("the deleted dates of a series move with it", () -> CalendarMovedSeriesDatesTest.run(args1));
             t("a series split from an occurrence takes its later dates", () -> CalendarFollowingDatesTest.run(args1));
             t("a blocked user's comment is hidden in the feed", () -> NewsFeedBlockTest.run(args1));
+            t("a refresh with Stay logged in never shows the sign-in form", () -> StayLoggedInRefreshTest.run(args1));
             t("hidden files aren't listed in the drive", () -> HiddenFilesTest.run(args1));
             t("a search of nested folders, ended by closing its dialog", () -> SearchDialogTest.run(args1));
             t("the drive stays put behind the search dialog and a phone's navigation panel", () -> OverlayScrollTest.run(args1));
